@@ -1,0 +1,41 @@
+# Grupo: Desarrollo
+# Herramientas de desarrollo adicionales
+
+# === EDITORES ===
+neovim
+lazygit
+lazydocker
+
+# === LSP Y TOOLS ===
+omnisharp-roslyn
+pyright
+rust-analyzer
+
+# === VERSION MANAGERS ===
+fnm
+pyenv
+
+# === DOCKER ===
+docker
+docker-compose
+
+# === LENGUAJES ===
+go
+rust
+python-pip
+python-virtualenv
+python-pynvim
+python-pysocks
+python-pygraphviz
+tk
+
+# === .NET ===
+dotnet-sdk-8.0
+dotnet-targeting-pack-8.0
+aspnet-runtime-8.0
+aspnet-targeting-pack-8.0
+mono
+ncurses5-compat-libs
+
+# === BASES DE DATOS ===
+# (Opcional, configurar según necesidad)

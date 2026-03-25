@@ -1,0 +1,48 @@
+#!/bin/bash
+
+config_file=~/.config/hypr/hyprland.conf
+keybinds=$(grep -oP '(?<=bind = ).*' "$config_file")
+keybinds=$(echo "$keybinds" | sed 's/,\([^,]*\)$/ = \1/' | sed 's/, exec//g' | sed 's/^,//g')
+
+# Agregar aliases de Django (Menú fzf)
+django_aliases="
+[DJANGO MANAGER - Escribe: dj]
+Abre menú interactivo con fzf para seleccionar comandos:
+- runserver, migrate, makemigrations, shell, shell_plus
+- test, check, dbshell, startapp, createsuperuser
+- collectstatic, showmigrations, runserver_plus
+- dumpdata, loaddata, flush, changepassword
+- graph_models, show_urls, reset_db
+"
+
+keybinds="$keybinds$django_aliases"
+
+# Agregar aliases de Python/Virtualenv (Menú fzf)
+python_aliases="
+[VENV MANAGER - Escribe: vv]
+Abre menú interactivo con fzf para gestionar entornos:
+- Crear, activar, desactivar, eliminar entorno virtual
+- Instalar/freeze dependencias desde requirements.txt
+- Listar paquetes, ver outdated, actualizar pip
+"
+
+keybinds="$keybinds$python_aliases"
+
+# Usar wofi para mostrar los keybinds con autocompletado dinámico
+selected_keybind=$(echo "$keybinds" | wofi --dmenu \
+    --prompt "Buscar keybind..." \
+    --lines=0 \
+    --width=800 \
+    --matching=contains \
+    --insensitive \
+    --dynamic-lines \
+    --hide-scroll \
+    --no-actions \
+    --normal-window \
+    --cache-file=/tmp/wofi-keybind)
+
+# Si se seleccionó una opción, puedes realizar una acción con ella
+if [[ -n "$selected_keybind" ]]; then
+  echo "You selected: $selected_keybind"
+  # Aquí puedes agregar cualquier acción adicional que quieras realizar
+fi

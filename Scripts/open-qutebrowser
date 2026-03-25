@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# Obtener la URL del usuario usando wofi
+chosen=$(echo "" | wofi -dmenu --prompt="Web" --insensitive=true --width=600 --height=90 --columns=1)
+
+# Salir si no se selecciona ninguna URL
+if [[ -z "$chosen" ]]; then
+  exit 1
+fi
+
+# Comprobar si qutebrowser ya está abierto
+if pgrep -x "qutebrowser" >/dev/null; then
+  # Abrir la URL en una nueva pestaña si qutebrowser ya está abierto
+  qutebrowser --target=tab ":open $chosen"
+else
+  # Abrir qutebrowser y la URL en una nueva pestaña si qutebrowser no está abierto
+  qutebrowser ":open $chosen"
+fi
+
+# Mostrar notificación en Dunst con un mensaje más grande
+dunstify -u normal -t 3000 "Qutebrowser" "URL: $chosen"

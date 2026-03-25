@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# Zenity CMD to choose project root directory
+choose_root_dir() {
+	root_dir=$(zenity --file-selection --directory --title="Selecciona el directorio raíz de proyectos")
+	echo "$root_dir"
+}
+
+# Zenity CMD to choose project from a list
+choose_project() {
+	projects_dir=$(ls -l "$root_dir" | grep '^d' | awk '{print $9}')
+	project_chosen=$(zenity --list \
+		--title="Proyectos" \
+		--column="Proyecto" \
+		--height=800 \
+		--width=600 \
+		--text="Selecciona un proyecto:" \
+		--hide-column=2 \
+		--column="Ruta" \
+		$projects_dir)
+	echo "$project_chosen"
+}
+
+# Choose root directory
+root_dir=$(choose_root_dir)
+
+# Check if a root directory was selected
+if [[ -z "$root_dir" ]]; then
+	exit 1
+fi
+
+# Choose project from the selected root directory
+chosen_project=$(choose_project)
+
+# Check if a project was selected
+if [[ -z "$chosen_project" ]]; then
+	exit 1
+fi
+
+# Construct the full path of the chosen project
+project_chosen="$root_dir/$chosen_project"
+st -d "$project_chosen" nvim +NvimTreeToggle

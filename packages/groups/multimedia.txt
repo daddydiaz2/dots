@@ -1,0 +1,35 @@
+# Grupo: Multimedia
+# Aplicaciones multimedia y entretenimiento
+
+# === MÚSICA ===
+spotify-launcher
+spicetify-cli
+spicetify-marketplace-bin
+mpd
+
+# === VIDEO ===
+mpv
+obs-studio
+ffmpegthumbs
+gst-libav
+gst-plugin-pipewire
+gst-plugins-bad
+gst-plugins-base
+gst-plugins-espeak
+gst-plugins-good
+gst-plugins-ugly
+
+# === SCREENSHOTS ===
+flameshot
+satty
+
+# === DESCARGAS ===
+youtube-dl-git
+youtube-dl-gui
+yt-dlp
+transmission-cli
+transmission-gtk
+
+# === OTROS ===
+feh
+imagemagick

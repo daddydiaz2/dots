@@ -1,0 +1,86 @@
+#!/bin/bash
+
+# Modern pyenv version selector using wofi
+# Optimized for Arch Linux + Hyprland environment
+
+# Function to send notification
+notify() {
+    notify-send "Pyenv Manager" "$1" --icon=python
+}
+
+# Check if pyenv is installed
+if ! command -v pyenv &> /dev/null; then
+    notify "❌ Pyenv no está instalado"
+    exit 1
+fi
+
+# Get installed Python versions
+python_versions=$(pyenv versions --bare | grep -v "/")
+
+# Check if any versions are installed
+if [ -z "$python_versions" ]; then
+    notify "⚠️ No hay versiones de Python instaladas"
+    
+    # Ask if user wants to install a version
+    if echo -e "Sí\nNo" | wofi --dmenu --prompt="¿Instalar Python?" | grep -q "Sí"; then
+        # Common Python versions to install
+        version=$(echo -e "3.13.0\n3.12.7\n3.11.10\n3.10.15\n3.9.20" | wofi --dmenu --prompt="Selecciona versión:")
+        if [ -n "$version" ]; then
+            notify "📦 Instalando Python $version..."
+            kitty --title="Python Install" -e bash -c "pyenv install $version && echo 'Instalación completada. Presiona Enter para continuar...' && read"
+            pyenv global "$version"
+            notify "✅ Python $version instalado y configurado"
+        fi
+    fi
+    exit 0
+fi
+
+# Get current global version
+current_version=$(pyenv global)
+
+# Format versions for wofi with current indicator
+formatted_versions=""
+while IFS= read -r version; do
+    if [ "$version" = "$current_version" ]; then
+        formatted_versions+="🔥 $version (actual)\n"
+    else
+        formatted_versions+="🐍 $version\n"
+    fi
+done <<< "$python_versions"
+
+# Use wofi to select Python version
+selected=$(echo -e "$formatted_versions" | wofi --dmenu --prompt="Python Version:" --lines=10)
+
+# Extract version number from selection
+if [ -n "$selected" ]; then
+    version=$(echo "$selected" | sed 's/^[🔥🐍] //' | sed 's/ (actual)$//')
+    
+    if [ "$version" != "$current_version" ]; then
+        # Set selected version globally
+        pyenv global "$version"
+        
+        # Verify change was successful
+        new_version=$(pyenv global)
+        if [ "$new_version" = "$version" ]; then
+            notify "✅ Python cambiado a $version"
+            
+            # Show Python info
+            python_info=$(python --version 2>&1)
+            notify "📋 $python_info"
+        else
+            notify "❌ Error al cambiar a Python $version"
+        fi
+    else
+        notify "ℹ️ Python $version ya está activo"
+    fi
+fi
+
+    # Comprobar si la versión de Python se cambió correctamente
+    if [ "$?" -eq 0 ]; then
+        zenity --info --text="Versión de Python global establecida a: $selected_version"
+    else
+        zenity --error --text="No se pudo cambiar la versión de Python."
+    fi
+else
+    zenity --info --text="No se seleccionó ninguna versión de Python."
+fi

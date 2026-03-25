@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# Obtener la lista de archivos en la papelera
+trash_files=$(trash-list | awk '{print $NF}')
+
+# Utilizar fzf para seleccionar un archivo de la lista
+selected_file=$(echo "$trash_files" | fzf --height=50% --preview="trash-restore --dry-run {}")
+
+# Restaurar el archivo seleccionado
+if [ -n "$selected_file" ]; then
+	# Asegurarse de manejar correctamente los espacios en el nombre del archivo
+	trash-restore "$selected_file"
+else
+	echo "No se seleccionó ningún archivo."
+fi

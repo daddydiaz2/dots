@@ -1,0 +1,135 @@
+# Paquetes Oficiales de Arch Linux - Sistema Base Hyprland
+# Actualizado: $(date +%Y-%m-%d)
+
+# === SISTEMA BASE ===
+base
+base-devel
+linux
+linux-firmware
+linux-headers
+grub
+efibootmgr
+amd-ucode
+
+# === HYPRLAND Y COMPONENTES ===
+hyprland
+hyprlock
+hypridle
+hyprpicker
+hyprsunset
+pyprland
+uwsm
+
+# === WAYLAND Y PORTALES ===
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+qt5-wayland
+qt6-wayland
+
+# === TERMINAL Y SHELL ===
+kitty
+zsh
+zsh-completions
+starship
+bash-completion
+
+# === UTILIDADES ESENCIALES ===
+polkit-gnome
+mako
+libnotify
+wl-clipboard
+cliphist
+swww
+grim
+slurp
+wofi
+wlogout
+brightnessctl
+pamixer
+pavucontrol
+playerctl
+wtype
+
+# === FUENTES ===
+noto-fonts-emoji
+ttf-cascadia-code
+ttf-cascadia-code-nerd
+ttf-fira-code
+ttf-jetbrains-mono-nerd
+ttf-ioskeley-mono
+
+# === TEMAS Y APARIENCIA ===
+catppuccin-gtk-theme-mocha
+catppuccin-cursors-mocha
+kvantum
+kvantum-qt5
+nwg-look
+
+# === QT CONFIG ===
+qt5ct
+qt6ct
+qt5-graphicaleffects
+qt5-imageformats
+qt5-quickcontrols
+qt5-quickcontrols2
+
+# === GESTORES DE ARCHIVOS ===
+ranger
+atool
+trash-cli
+highlight
+ffmpegthumbnailer
+libcaca
+odt2txt
+lynx
+
+# === RED Y CONECTIVIDAD ===
+networkmanager
+network-manager-applet
+networkmanager-openvpn
+bluez
+bluez-utils
+blueman
+openvpn
+wpa_supplicant
+wget
+git
+
+# === SISTEMA Y MONITOREO ===
+fastfetch
+btop
+fd
+fzf
+jq
+parallel
+unzip
+zip
+7zip
+unrar
+lzop
+pigz
+smartmontools
+cronie
+pacman-contrib
+gvfs
+gvfs-google
+gvfs-gphoto2
+gvfs-mtp
+gvfs-nfs
+tumbler
+udiskie
+
+# === SEGURIDAD ===
+gnome-keyring
+pam-gnupg
+pass
+
+# === DISPLAY MANAGER ===
+sddm
+
+# === OBS STUDIO (base) ===
+obs-studio
+
+# === YAY DEPENDENCIES ===
+git
+base-devel

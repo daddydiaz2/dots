@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+if [ -z "$1" ]; then
+    echo "Uso: extract <archivo>"
+    exit 1
+fi
+
+file="$1"
+
+if [ -f "$file" ]; then
+    case "$file" in
+        *.tar.bz2)   tar xjf "$file"   ;;
+        *.tar.gz)    tar xzf "$file"    ;;
+        *.bz2)       bunzip2 "$file"    ;;
+        *.rar)       unrar x "$file"    ;;
+        *.gz)        gunzip "$file"     ;;
+        *.tar)       tar xf "$file"     ;;
+        *.tbz2)      tar xjf "$file"    ;;
+        *.tgz)       tar xzf "$file"    ;;
+        *.zip)       unzip "$file"      ;;
+        *.Z)         uncompress "$file" ;;
+        *.7z)        7z x "$file"       ;;
+        *.deb)       ar x "$file"       ;;
+        *.tar.xz)    tar xf "$file"     ;;
+        *.tar.zst)   tar xf "$file"     ;;
+        *)           echo "'$file' cannot be extracted" && exit 1 ;;
+    esac
+else
+    echo "'$file' is not a valid file" && exit 1
+fi

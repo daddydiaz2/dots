@@ -1,0 +1,369 @@
+#!/bin/bash
+
+# Complete System Validation Script
+# Validates all installations, configurations and integrations
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+PURPLE='\033[0;35m'
+NC='\033[0m' # No Color
+
+print_header() {
+    echo -e "\n${BLUE}╔══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║ $1${NC}"
+    echo -e "${BLUE}╚══════════════════════════════════════════════════════════════╝${NC}"
+}
+
+print_success() {
+    echo -e "✅ ${GREEN}$1${NC}"
+}
+
+print_warning() {
+    echo -e "⚠️  ${YELLOW}$1${NC}"
+}
+
+print_error() {
+    echo -e "❌ ${RED}$1${NC}"
+}
+
+print_info() {
+    echo -e "ℹ️  ${CYAN}$1${NC}"
+}
+
+print_check() {
+    echo -e "🔍 ${PURPLE}$1${NC}"
+}
+
+# Counters
+TOTAL_CHECKS=0
+PASSED_CHECKS=0
+FAILED_CHECKS=0
+WARNING_CHECKS=0
+
+check_item() {
+    local item="$1"
+    local check_command="$2"
+    local description="$3"
+    
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+    
+    if eval "$check_command" &>/dev/null; then
+        print_success "$item - $description"
+        PASSED_CHECKS=$((PASSED_CHECKS + 1))
+        return 0
+    else
+        print_error "$item - $description"
+        FAILED_CHECKS=$((FAILED_CHECKS + 1))
+        return 1
+    fi
+}
+
+check_item_warning() {
+    local item="$1"
+    local check_command="$2"
+    local description="$3"
+    
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+    
+    if eval "$check_command" &>/dev/null; then
+        print_success "$item - $description"
+        PASSED_CHECKS=$((PASSED_CHECKS + 1))
+        return 0
+    else
+        print_warning "$item - $description (Opcional)"
+        WARNING_CHECKS=$((WARNING_CHECKS + 1))
+        return 1
+    fi
+}
+
+# Main validation
+echo -e "${CYAN}🔍 VALIDACIÓN COMPLETA DEL SISTEMA ARCH + HYPRLAND${NC}"
+echo -e "${CYAN}Verificando todas las instalaciones, configuraciones e integraciones${NC}"
+
+# 1. Essential Packages Validation
+print_header "VERIFICACIÓN DE PAQUETES ESENCIALES"
+
+essential_packages=(
+    "ttf-font-awesome"
+    "fastfetch"
+    "ttf-fira-sans"
+    "ttf-fira-code"
+    "ttf-firacode-nerd"
+    "jq"
+    "brightnessctl"
+    "networkmanager"
+)
+
+for package in "${essential_packages[@]}"; do
+    check_item "$package" "pacman -Qi $package" "Paquete esencial instalado"
+done
+
+# 2. Hyprland Environment Validation
+print_header "VERIFICACIÓN DEL ENTORNO HYPRLAND"
+
+hyprland_packages=(
+    "hyprland"
+    "kitty"
+    "wofi"
+    "mako"
+    "waybar"
+    "swww"
+    "hyprlock"
+    "hypridle"
+    "ranger"
+)
+
+for package in "${hyprland_packages[@]}"; do
+    check_item "$package" "pacman -Qi $package" "Componente de Hyprland instalado"
+done
+
+# 3. Development Environment Validation
+print_header "VERIFICACIÓN DEL ENTORNO DE DESARROLLO"
+
+# Python environment
+check_item "pyenv" "command -v pyenv" "Gestor de versiones de Python"
+check_item "Python 3.11+" "python3 --version | grep -E '3\.1[1-9]|3\.[2-9]'" "Versión moderna de Python"
+
+# Node.js environment
+check_item "fnm" "command -v fnm" "Gestor de versiones de Node.js"
+check_item_warning "Node.js 18+" "node --version | grep -E 'v1[8-9]|v2[0-9]'" "Versión moderna de Node.js"
+
+# Development tools
+dev_tools=(
+    "git"
+    "docker"
+    "code"
+    "neovim"
+)
+
+for tool in "${dev_tools[@]}"; do
+    check_item "$tool" "command -v $tool" "Herramienta de desarrollo disponible"
+done
+
+# 4. Multimedia and System Tools
+print_header "VERIFICACIÓN DE HERRAMIENTAS MULTIMEDIA Y SISTEMA"
+
+multimedia_tools=(
+    "pipewire"
+    "pamixer"
+    "playerctl"
+    "grim"
+    "slurp"
+    "wl-clipboard"
+    "cliphist"
+)
+
+for tool in "${multimedia_tools[@]}"; do
+    check_item "$tool" "command -v $tool || pacman -Qi $tool" "Herramienta multimedia disponible"
+done
+
+# 5. Ranger Complete Installation
+print_header "VERIFICACIÓN DE RANGER Y DEPENDENCIAS"
+
+# Core Ranger
+check_item "ranger" "command -v ranger" "Ranger file manager instalado"
+
+# Ranger dependencies
+ranger_deps=(
+    "python"
+    "file"
+    "less"
+    "w3m"
+    "atool"
+    "unrar"
+    "highlight"
+    "mediainfo"
+    "ffmpegthumbnailer"
+    "poppler"
+    "odt2txt"
+)
+
+for dep in "${ranger_deps[@]}"; do
+    check_item "$dep" "command -v $dep || pacman -Qi $dep" "Dependencia de Ranger"
+done
+
+# Enhanced tools for Ranger
+ranger_enhanced=(
+    "bat"
+    "fzf"
+    "imagemagick"
+    "trash-cli"
+)
+
+for tool in "${ranger_enhanced[@]}"; do
+    check_item_warning "$tool" "command -v $tool || pacman -Qi $tool" "Herramienta mejorada para Ranger"
+done
+
+# 6. Configuration Files Validation
+print_header "VERIFICACIÓN DE ARCHIVOS DE CONFIGURACIÓN"
+
+config_files=(
+    "$HOME/.config/hypr/hyprland.conf"
+    "$HOME/.config/kitty/kitty.conf"
+    "$HOME/.config/mako/config"
+    "$HOME/.config/wofi/config"
+    "$HOME/.config/ranger/rc.conf"
+    "$HOME/.config/ranger/scope.sh"
+    "$HOME/.config/ranger/rifle.conf"
+)
+
+for config in "${config_files[@]}"; do
+    if [[ -f "$config" ]]; then
+        check_item "$(basename "$config")" "test -s $config" "Archivo de configuración existe y tiene contenido"
+    else
+        print_error "$(basename "$config") - Archivo de configuración no encontrado"
+        TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+        FAILED_CHECKS=$((FAILED_CHECKS + 1))
+    fi
+done
+
+# 7. Scripts Validation
+print_header "VERIFICACIÓN DE SCRIPTS PERSONALIZADOS"
+
+custom_scripts=(
+    "Scripts/verify-essential-packages"
+    "Scripts/font-manager"
+    "Scripts/system-health-check"
+    "Scripts/system-maintenance"
+    "Scripts/ranger-setup"
+    "Scripts/dev-manager"
+    "Scripts/pyenv-select"
+    "Scripts/fnm-select"
+)
+
+for script in "${custom_scripts[@]}"; do
+    if [[ -f "$script" ]]; then
+        check_item "$(basename "$script")" "test -x $script && test -s $script" "Script existe, es ejecutable y tiene contenido"
+    else
+        print_error "$(basename "$script") - Script no encontrado"
+        TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+        FAILED_CHECKS=$((FAILED_CHECKS + 1))
+    fi
+done
+
+# 8. Services Validation
+print_header "VERIFICACIÓN DE SERVICIOS DEL SISTEMA"
+
+system_services=(
+    "NetworkManager"
+    "bluetooth"
+    "systemd-timesyncd"
+)
+
+for service in "${system_services[@]}"; do
+    check_item "$service" "systemctl is-enabled $service" "Servicio del sistema habilitado"
+done
+
+# User services (optional)
+user_services=(
+    "pipewire"
+    "pipewire-pulse"
+    "wireplumber"
+)
+
+for service in "${user_services[@]}"; do
+    check_item_warning "$service" "systemctl --user is-enabled $service" "Servicio de usuario habilitado"
+done
+
+# 9. Font System Validation
+print_header "VERIFICACIÓN DEL SISTEMA DE FUENTES"
+
+# Check if fonts are properly installed
+font_families=(
+    "CaskaydiaCove Nerd Font"
+    "JetBrainsMono Nerd Font"
+    "FiraCode Nerd Font"
+    "Font Awesome"
+)
+
+for font in "${font_families[@]}"; do
+    check_item "$font" "fc-list | grep -i '$font'" "Familia de fuente disponible"
+done
+
+# Font cache
+check_item "Font Cache" "fc-cache -v 2>&1 | grep -q 'succeeded'" "Cache de fuentes actualizado"
+
+# 10. Integration Tests
+print_header "PRUEBAS DE INTEGRACIÓN"
+
+# Check if Hyprland config includes all necessary bindings
+if [[ -f "$HOME/.config/hypr/hyprland.conf" ]]; then
+    check_item "Ranger Keybinding" "grep -q 'pypr toggle ranger' $HOME/.config/hypr/hyprland.conf" "Atajo de teclado para Ranger configurado"
+    check_item "Dev Manager Keybinding" "grep -q 'dev-manager' $HOME/.config/hypr/hyprland.conf" "Atajo para Development Manager configurado"
+else
+    print_error "Archivo de configuración de Hyprland no encontrado"
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 2))
+    FAILED_CHECKS=$((FAILED_CHECKS + 2))
+fi
+
+# Check if pyprland is configured for Ranger
+if [[ -f "$HOME/.config/hypr/pyprland.toml" ]]; then
+    check_item "Ranger Scratchpad" "grep -q 'ranger' $HOME/.config/hypr/pyprland.toml" "Ranger configurado como scratchpad"
+else
+    print_warning "Archivo de configuración de Pyprland no encontrado (opcional)"
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+    WARNING_CHECKS=$((WARNING_CHECKS + 1))
+fi
+
+# 11. Performance and Optimization
+print_header "VERIFICACIÓN DE OPTIMIZACIONES"
+
+# Check if common optimizations are in place
+check_item_warning "Pacman Parallel Downloads" "grep -q 'ParallelDownloads' /etc/pacman.conf" "Descargas paralelas habilitadas"
+check_item_warning "Pacman Color" "grep -q '^Color' /etc/pacman.conf" "Colores en Pacman habilitados"
+
+# Check available disk space
+if df / | awk 'NR==2 {exit ($4<1000000) ? 1 : 0}'; then
+    print_success "Espacio en disco - Más de 1GB disponible"
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+    PASSED_CHECKS=$((PASSED_CHECKS + 1))
+else
+    print_warning "Espacio en disco - Menos de 1GB disponible"
+    TOTAL_CHECKS=$((TOTAL_CHECKS + 1))
+    WARNING_CHECKS=$((WARNING_CHECKS + 1))
+fi
+
+# Final Summary
+print_header "RESUMEN DE VALIDACIÓN"
+
+echo -e "${CYAN}📊 Estadísticas de Validación:${NC}"
+echo -e "   Total de verificaciones: ${BLUE}$TOTAL_CHECKS${NC}"
+echo -e "   ✅ Exitosas: ${GREEN}$PASSED_CHECKS${NC}"
+echo -e "   ❌ Fallidas: ${RED}$FAILED_CHECKS${NC}"
+echo -e "   ⚠️  Advertencias: ${YELLOW}$WARNING_CHECKS${NC}"
+
+# Calculate success percentage
+if [[ $TOTAL_CHECKS -gt 0 ]]; then
+    SUCCESS_PERCENTAGE=$(( (PASSED_CHECKS * 100) / TOTAL_CHECKS ))
+    echo -e "   📈 Porcentaje de éxito: ${GREEN}$SUCCESS_PERCENTAGE%${NC}"
+fi
+
+echo ""
+
+# Final status
+if [[ $FAILED_CHECKS -eq 0 ]]; then
+    if [[ $WARNING_CHECKS -eq 0 ]]; then
+        echo -e "${GREEN}🎉 ¡VALIDACIÓN COMPLETAMENTE EXITOSA!${NC}"
+        echo -e "${GREEN}✨ El sistema está perfectamente configurado y listo para usar.${NC}"
+    else
+        echo -e "${YELLOW}✅ VALIDACIÓN EXITOSA CON ADVERTENCIAS${NC}"
+        echo -e "${YELLOW}⚠️  Algunas características opcionales no están disponibles, pero el sistema es funcional.${NC}"
+    fi
+elif [[ $FAILED_CHECKS -le 3 ]]; then
+    echo -e "${YELLOW}⚠️  VALIDACIÓN CON ERRORES MENORES${NC}"
+    echo -e "${YELLOW}🔧 El sistema es mayormente funcional. Se recomienda revisar los errores.${NC}"
+else
+    echo -e "${RED}❌ VALIDACIÓN CON ERRORES CRÍTICOS${NC}"
+    echo -e "${RED}🚨 Se requiere atención inmediata para resolver los problemas detectados.${NC}"
+fi
+
+echo ""
+print_info "Para resolver problemas, ejecuta: ./fix-config-errors.sh"
+print_info "Para configurar Ranger completo: Scripts/ranger-setup"
+print_info "Para verificar paquetes esenciales: Scripts/verify-essential-packages"
+
+exit $FAILED_CHECKS

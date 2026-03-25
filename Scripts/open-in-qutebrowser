@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# Wofi CMD
+wofi_cmd() {
+  wofi -dmenu \
+    --prompt="Browser" \
+    --width=600 \
+    --height=90 \
+    --location=0 \
+    --hide-scroll \
+    --yoffset=-275 \
+    --insensitive=true \
+    --columns=1
+}
+
+# Pass variables to wofi dmenu
+run_wofi() {
+  echo -e | wofi_cmd
+}
+
+# Actions
+chosen=$(run_wofi)
+if [[ $chosen = "" ]]; then
+  exit 1
+fi
+
+qutebrowser ":open $chosen"

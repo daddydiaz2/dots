@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# Directorio donde buscar (puedes cambiarlo a uno específico o usar $HOME)
+DIRECTORY="$HOME"
+
+# Abre Wofi para introducir la búsqueda
+SEARCH_TERM=$(wofi --show drun --prompt "Buscar archivos o carpetas:" --dmenu)
+
+# Verifica si el término de búsqueda está vacío
+if [[ -z "$SEARCH_TERM" ]]; then
+    echo "No se introdujo un término de búsqueda."
+    exit 1
+fi
+
+# Usa find para buscar archivos y carpetas que coincidan con el término
+RESULTS=$(find "$DIRECTORY" -iname "*$SEARCH_TERM*" 2>/dev/null)
+
+# Verifica si se encontraron resultados
+if [[ -z "$RESULTS" ]]; then
+    notify-send "Búsqueda de Archivos" "No se encontraron archivos o carpetas que coincidan con '$SEARCH_TERM'."
+else
+    # Muestra los resultados en una lista en Wofi
+    echo "$RESULTS" | wofi --show dmenu --prompt "Resultados de búsqueda:"
+fi

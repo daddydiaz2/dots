@@ -1,0 +1,321 @@
+#!/bin/bash
+
+# Development Environment Manager
+# Unified tool for managing Python (pyenv) and Node.js (fnm) versions
+# Optimized for Arch Linux + Hyprland
+
+# Function to send notification
+notify() {
+    notify-send "Dev Manager" "$1" --icon=applications-development
+}
+
+# Function to get current versions
+get_current_versions() {
+    python_version="❌ No disponible"
+    node_version="❌ No disponible"
+    
+    if command -v pyenv &> /dev/null; then
+        python_version=$(pyenv global 2>/dev/null || echo "No configurado")
+    fi
+    
+    if command -v fnm &> /dev/null; then
+        eval "$(fnm env --use-on-cd)" 2>/dev/null
+        node_version=$(fnm current 2>/dev/null || echo "No configurado")
+    fi
+}
+
+# Main menu
+show_main_menu() {
+    get_current_versions
+    
+    menu_options="🐍 Python Manager (actual: $python_version)
+⚡ Node.js Manager (actual: $node_version)
+📊 Mostrar información actual
+🔧 Configurar entorno de desarrollo
+🚀 Crear proyecto nuevo
+📋 Gestionar dependencias
+⚙️ Configuraciones avanzadas
+❌ Salir"
+
+    selected=$(echo "$menu_options" | wofi --dmenu --prompt="Dev Environment:" --lines=8)
+    
+    case "$selected" in
+        *"Python Manager"*)
+            ~/Scripts/pyenv-select
+            ;;
+        *"Node.js Manager"*)
+            ~/Scripts/fnm-select
+            ;;
+        *"Mostrar información"*)
+            show_info
+            ;;
+        *"Configurar entorno"*)
+            setup_dev_environment
+            ;;
+        *"Crear proyecto"*)
+            create_project
+            ;;
+        *"Gestionar dependencias"*)
+            manage_dependencies
+            ;;
+        *"Configuraciones avanzadas"*)
+            advanced_config
+            ;;
+        *"Salir"*)
+            exit 0
+            ;;
+    esac
+}
+
+# Show current development environment info
+show_info() {
+    get_current_versions
+    
+    info_text="🐍 Python: $python_version\n⚡ Node.js: $node_version\n"
+    
+    # Get Python packages info
+    if command -v pip &> /dev/null; then
+        pip_packages=$(pip list --format=columns | head -10 | tail -9 | wc -l)
+        info_text+="📦 Paquetes Python: $pip_packages\n"
+    fi
+    
+    # Get Node.js packages info  
+    if command -v npm &> /dev/null; then
+        npm_packages=$(npm list -g --depth=0 2>/dev/null | grep -c "├──\|└──" || echo "0")
+        info_text+="📦 Paquetes Node.js globales: $npm_packages\n"
+    fi
+    
+    # Get Git info
+    if command -v git &> /dev/null; then
+        git_user=$(git config --global user.name 2>/dev/null || echo "No configurado")
+        info_text+="🔧 Git usuario: $git_user\n"
+    fi
+    
+    # Get Docker info
+    if command -v docker &> /dev/null; then
+        docker_status=$(systemctl is-active docker 2>/dev/null || echo "inactive")
+        info_text+="🐳 Docker: $docker_status\n"
+    fi
+    
+    # Get VS Code extensions count
+    if command -v code &> /dev/null; then
+        vscode_extensions=$(code --list-extensions 2>/dev/null | wc -l || echo "0")
+        info_text+="🎨 VS Code extensiones: $vscode_extensions"
+    fi
+    
+    notify "$info_text"
+    
+    # Option to see detailed info in terminal
+    if echo -e "Ver detalles\nCerrar" | wofi --dmenu --prompt="¿Ver más detalles?" | grep -q "Ver detalles"; then
+        kitty --title="Dev Environment Info" -e bash -c "
+            echo '=== ENTORNO DE DESARROLLO ==='
+            echo
+            echo '🐍 PYTHON:'
+            python --version 2>/dev/null && pip --version 2>/dev/null
+            echo
+            echo '⚡ NODE.JS:'
+            node --version 2>/dev/null && npm --version 2>/dev/null
+            echo
+            echo '🔧 GIT:'
+            git --version 2>/dev/null
+            echo 'Usuario:' \$(git config --global user.name)
+            echo 'Email:' \$(git config --global user.email)
+            echo
+            echo '🐳 DOCKER:'
+            docker --version 2>/dev/null
+            echo 'Estado:' \$(systemctl is-active docker 2>/dev/null)
+            echo
+            echo 'Presiona Enter para continuar...'
+            read
+        "
+    fi
+}
+
+# Setup development environment
+setup_dev_environment() {
+    setup_options="🔧 Configurar Git
+🐍 Instalar Python essentials
+⚡ Instalar Node.js essentials
+🎨 Configurar VS Code
+🐳 Configurar Docker
+📝 Crear archivos de configuración
+🔙 Volver"
+
+    selected=$(echo "$setup_options" | wofi --dmenu --prompt="Configurar:" --lines=7)
+    
+    case "$selected" in
+        *"Configurar Git"*)
+            setup_git
+            ;;
+        *"Python essentials"*)
+            setup_python_essentials
+            ;;
+        *"Node.js essentials"*)
+            setup_nodejs_essentials
+            ;;
+        *"Configurar VS Code"*)
+            setup_vscode
+            ;;
+        *"Configurar Docker"*)
+            setup_docker
+            ;;
+        *"archivos de configuración"*)
+            create_config_files
+            ;;
+        *"Volver"*)
+            show_main_menu
+            ;;
+    esac
+}
+
+# Git setup
+setup_git() {
+    notify "🔧 Configurando Git..."
+    kitty --title="Git Setup" -e bash -c "
+        echo '=== CONFIGURACIÓN DE GIT ==='
+        echo
+        read -p 'Nombre de usuario: ' git_name
+        read -p 'Email: ' git_email
+        
+        git config --global user.name \"\$git_name\"
+        git config --global user.email \"\$git_email\"
+        git config --global init.defaultBranch main
+        git config --global core.editor 'code --wait'
+        
+        echo
+        echo 'Git configurado exitosamente!'
+        echo 'Presiona Enter para continuar...'
+        read
+    "
+}
+
+# Python essentials setup
+setup_python_essentials() {
+    notify "🐍 Instalando paquetes Python esenciales..."
+    kitty --title="Python Essentials" -e bash -c "
+        echo '=== INSTALANDO PYTHON ESSENTIALS ==='
+        echo
+        pip install --upgrade pip
+        pip install virtualenv pipenv poetry
+        pip install black flake8 mypy
+        pip install requests numpy pandas matplotlib
+        pip install fastapi uvicorn
+        pip install pytest pytest-cov
+        echo
+        echo 'Paquetes Python instalados!'
+        echo 'Presiona Enter para continuar...'
+        read
+    "
+}
+
+# Node.js essentials setup
+setup_nodejs_essentials() {
+    notify "⚡ Instalando paquetes Node.js esenciales..."
+    kitty --title="Node.js Essentials" -e bash -c "
+        echo '=== INSTALANDO NODE.JS ESSENTIALS ==='
+        echo
+        npm install -g npm@latest
+        npm install -g yarn pnpm
+        npm install -g typescript ts-node
+        npm install -g eslint prettier
+        npm install -g nodemon pm2
+        npm install -g create-react-app @vue/cli
+        npm install -g @angular/cli
+        echo
+        echo 'Paquetes Node.js instalados!'
+        echo 'Presiona Enter para continuar...'
+        read
+    "
+}
+
+# Create a new project
+create_project() {
+    project_types="🐍 Python (FastAPI)
+⚡ Node.js (Express)
+⚛️ React App
+🟢 Vue.js App
+🅰️ Angular App
+🐍 Python (Django)
+🐍 Python (Flask)
+⚡ Node.js (NestJS)
+🔙 Volver"
+
+    selected=$(echo "$project_types" | wofi --dmenu --prompt="Tipo de proyecto:" --lines=9)
+    
+    case "$selected" in
+        *"Python (FastAPI)"*)
+            create_fastapi_project
+            ;;
+        *"Node.js (Express)"*)
+            create_express_project
+            ;;
+        *"React App"*)
+            create_react_project
+            ;;
+        *"Vue.js App"*)
+            create_vue_project
+            ;;
+        *"Angular App"*)
+            create_angular_project
+            ;;
+        *"Python (Django)"*)
+            create_django_project
+            ;;
+        *"Python (Flask)"*)
+            create_flask_project
+            ;;
+        *"Node.js (NestJS)"*)
+            create_nestjs_project
+            ;;
+        *"Volver"*)
+            show_main_menu
+            ;;
+    esac
+}
+
+# FastAPI project creation
+create_fastapi_project() {
+    project_name=$(echo "" | wofi --dmenu --prompt="Nombre del proyecto FastAPI:")
+    if [ -n "$project_name" ]; then
+        notify "🐍 Creando proyecto FastAPI: $project_name"
+        kitty --title="FastAPI Project" -e bash -c "
+            mkdir -p ~/Projects/$project_name
+            cd ~/Projects/$project_name
+            python -m venv venv
+            source venv/bin/activate
+            pip install fastapi uvicorn python-multipart
+            
+            cat > main.py << 'EOF'
+from fastapi import FastAPI
+
+app = FastAPI(title='$project_name')
+
+@app.get('/')
+def read_root():
+    return {'message': 'Hello from $project_name!'}
+
+@app.get('/health')
+def health_check():
+    return {'status': 'healthy'}
+
+if __name__ == '__main__':
+    import uvicorn
+    uvicorn.run(app, host='0.0.0.0', port=8000)
+EOF
+            
+            cat > requirements.txt << 'EOF'
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+EOF
+            
+            echo 'Proyecto FastAPI creado en ~/Projects/$project_name'
+            echo 'Para ejecutar: cd ~/Projects/$project_name && source venv/bin/activate && python main.py'
+            echo 'Presiona Enter para continuar...'
+            read
+        "
+    fi
+}
+
+# Start the development manager
+show_main_menu

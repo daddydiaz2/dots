@@ -1,0 +1,38 @@
+#!/bin/zsh
+
+function choose_virtualenv_folder {
+    env_folder=$(zenity --file-selection --directory --title="Selecciona la carpeta para el nuevo entorno virtual")
+    if [[ -z $env_folder || ! -d $env_folder ]]; then
+        zenity --error --text="La carpeta especificada no es válida."
+        exit 1
+    fi
+    echo $env_folder
+}
+
+function enter_project_name {
+    project_name=$(zenity --entry --title="Nombre del nuevo entorno virtual" --text="Nombre del nuevo entorno virtual:")
+    if [[ -z $project_name ]]; then
+        zenity --error --text="El nombre del proyecto no puede estar vacío."
+        exit 1
+    fi
+    echo $project_name
+}
+
+function create_virtualenv {
+    # Configurar Pyenv
+    eval "$(pyenv init --path)"
+
+    python_version=$(choose_python_version)
+    env_folder=$(choose_virtualenv_folder)
+    project_name=$(enter_project_name)
+
+    # Crear el entorno virtual con venv
+    python -m venv $env_folder/$project_name
+    zenity --info --text="Entorno virtual '$project_name' creado en $env_folder."
+
+    # Activar el entorno virtual
+    source $env_folder/$project_name/bin/activate
+    zenity --info --text="Entorno virtual '$project_name' activado con Python $python_version."
+}
+
+create_virtualenv

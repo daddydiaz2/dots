@@ -1,0 +1,371 @@
+#!/bin/bash
+
+# Interactive Script Guide and Launcher
+# Provides organized navigation through all available scripts
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+PURPLE='\033[0;35m'
+WHITE='\033[1;37m'
+NC='\033[0m' # No Color
+
+print_banner() {
+    clear
+    echo -e "${CYAN}"
+    echo "╔══════════════════════════════════════════════════════════════════════════════╗"
+    echo "║                    🗂️  GUÍA INTERACTIVA DE SCRIPTS                         ║"
+    echo "║                      Arch Linux + Hyprland Dotfiles                        ║"
+    echo "╚══════════════════════════════════════════════════════════════════════════════╝"
+    echo -e "${NC}"
+}
+
+print_header() {
+    echo -e "\n${BLUE}╔═══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${BLUE}║ $1${NC}"
+    echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════╝${NC}"
+}
+
+print_option() {
+    echo -e "${GREEN}$1.${NC} $2"
+}
+
+print_script() {
+    echo -e "  ${CYAN}►${NC} ${YELLOW}$1${NC} - $2"
+}
+
+run_script() {
+    local script="$1"
+    local description="$2"
+    
+    echo -e "\n${PURPLE}Ejecutando: $script${NC}"
+    echo -e "${WHITE}Descripción: $description${NC}"
+    echo -e "${YELLOW}Presiona Enter para continuar o Ctrl+C para cancelar...${NC}"
+    read
+    
+    if [[ -f "$script" ]]; then
+        chmod +x "$script"
+        bash "$script"
+    else
+        echo -e "${RED}Error: Script no encontrado: $script${NC}"
+    fi
+    
+    echo -e "\n${GREEN}Presiona Enter para volver al menú...${NC}"
+    read
+}
+
+show_installation_order() {
+    print_banner
+    print_header "🚀 ORDEN DE INSTALACIÓN RECOMENDADO"
+    
+    echo -e "${WHITE}FASE 1: INSTALACIÓN INICIAL${NC}"
+    print_script "./prepare-scripts.sh" "Preparar todos los scripts (OBLIGATORIO)"
+    print_script "./arch-hyprland-installer.sh" "Instalación completa del sistema (NUEVO SISTEMA)"
+    print_script "./post-install-optimizations.sh" "Optimizaciones post-instalación"
+    print_script "./apply-improvements.sh" "Aplicar mejoras y configuraciones"
+    
+    echo -e "\n${WHITE}FASE 2: CONFIGURACIÓN ESPECÍFICA${NC}"
+    print_script "Scripts/ranger-setup" "Configurar Ranger con todas las dependencias"
+    print_script "Scripts/complete-system-validation" "Validación completa del sistema"
+    print_script "Scripts/show-summary" "Ver resumen del sistema configurado"
+    
+    echo -e "\n${WHITE}FASE 3: SOLUCIÓN DE PROBLEMAS (Si es necesario)${NC}"
+    print_script "./fix-config-errors.sh" "Menú interactivo de correcciones"
+    
+    echo -e "\n${GREEN}Presiona Enter para volver al menú principal...${NC}"
+    read
+}
+
+show_main_scripts() {
+    while true; do
+        print_banner
+        print_header "📋 SCRIPTS PRINCIPALES"
+        
+        print_option "1" "Preparar Scripts (prepare-scripts.sh)"
+        print_option "2" "Instalador Principal (arch-hyprland-installer.sh)"
+        print_option "3" "Optimizaciones Post-Instalación (post-install-optimizations.sh)"
+        print_option "4" "Aplicar Mejoras (apply-improvements.sh)"
+        print_option "5" "Corrector de Errores (fix-config-errors.sh)"
+        print_option "6" "Configuración Avanzada (advanced-config.sh)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "./prepare-scripts.sh" "Hace ejecutables todos los scripts y crea directorios" ;;
+            2) 
+                echo -e "${RED}⚠️  ADVERTENCIA: Este script formatea discos. Solo usar en instalaciones nuevas.${NC}"
+                echo -e "${YELLOW}¿Estás seguro? (y/N): ${NC}"
+                read confirm
+                if [[ $confirm == "y" || $confirm == "Y" ]]; then
+                    run_script "./arch-hyprland-installer.sh" "Instalación completa de Arch Linux + Hyprland"
+                fi
+                ;;
+            3) run_script "./post-install-optimizations.sh" "Optimizaciones del kernel, servicios y rendimiento" ;;
+            4) run_script "./apply-improvements.sh" "Aplica configuraciones mejoradas y scripts personalizados" ;;
+            5) run_script "./fix-config-errors.sh" "Menú interactivo con 15 opciones de corrección" ;;
+            6) run_script "./advanced-config.sh" "Configuraciones avanzadas del sistema" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_development_scripts() {
+    while true; do
+        print_banner
+        print_header "👨‍💻 SCRIPTS DE DESARROLLO"
+        
+        print_option "1" "Development Manager (Scripts/dev-manager)"
+        print_option "2" "Selector de Python (Scripts/pyenv-select)"
+        print_option "3" "Creador de Proyectos Python (Scripts/pyenv-create)"
+        print_option "4" "Selector de Node.js (Scripts/fnm-select)"
+        print_option "5" "Abrir Proyecto (Scripts/open-project)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/dev-manager" "Gestor unificado del entorno de desarrollo" ;;
+            2) run_script "Scripts/pyenv-select" "Interfaz gráfica para seleccionar versiones de Python" ;;
+            3) run_script "Scripts/pyenv-create" "Crear nuevos proyectos Python con entorno virtual" ;;
+            4) run_script "Scripts/fnm-select" "Interfaz gráfica para versiones de Node.js" ;;
+            5) run_script "Scripts/open-project" "Abrir proyectos de desarrollo" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_system_scripts() {
+    while true; do
+        print_banner
+        print_header "🔧 SCRIPTS DEL SISTEMA"
+        
+        print_option "1" "Validación Completa (Scripts/complete-system-validation)"
+        print_option "2" "Verificar Paquetes Esenciales (Scripts/verify-essential-packages)"
+        print_option "3" "Chequeo de Salud (Scripts/system-health-check)"
+        print_option "4" "Mantenimiento del Sistema (Scripts/system-maintenance)"
+        print_option "5" "Gestión de Fuentes (Scripts/font-manager)"
+        print_option "6" "Mostrar Resumen (Scripts/show-summary)"
+        print_option "7" "Limpieza del Sistema (Scripts/cleanup)"
+        print_option "8" "Verificar Actualizaciones (Scripts/check-update)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/complete-system-validation" "Validación integral de TODO el sistema" ;;
+            2) run_script "Scripts/verify-essential-packages" "Verifica paquetes esenciales instalados" ;;
+            3) run_script "Scripts/system-health-check" "Diagnóstico completo del sistema" ;;
+            4) run_script "Scripts/system-maintenance" "Mantenimiento automático del sistema" ;;
+            5) run_script "Scripts/font-manager" "Gestión completa de fuentes del sistema" ;;
+            6) run_script "Scripts/show-summary" "Resumen visual completo del sistema" ;;
+            7) run_script "Scripts/cleanup" "Limpieza de archivos temporales y cache" ;;
+            8) run_script "Scripts/check-update" "Verificar actualizaciones disponibles" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_file_scripts() {
+    while true; do
+        print_banner
+        print_header "📁 GESTIÓN DE ARCHIVOS"
+        
+        print_option "1" "Configurar Ranger (Scripts/ranger-setup)"
+        print_option "2" "Comprimir Archivos (Scripts/compress)"
+        print_option "3" "Extraer Archivos (Scripts/extract)"
+        print_option "4" "Gestión de Papelera (Scripts/trash-fzf)"
+        print_option "5" "Redimensionar Imagen (Scripts/resize_image.sh)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/ranger-setup" "Configuración completa de Ranger con todas las dependencias" ;;
+            2) run_script "Scripts/compress" "Compresión de archivos y directorios" ;;
+            3) run_script "Scripts/extract" "Extracción de múltiples formatos de archivo" ;;
+            4) run_script "Scripts/trash-fzf" "Navegación por papelera con FZF" ;;
+            5) run_script "Scripts/resize_image.sh" "Redimensionar imágenes con ImageMagick" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_multimedia_scripts() {
+    while true; do
+        print_banner
+        print_header "🎵 MULTIMEDIA Y CAPTURAS"
+        
+        print_option "1" "Capturas con Flameshot (Scripts/flameshot)"
+        print_option "2" "Capturas con Grimblast (Scripts/grimblast)"
+        print_option "3" "Control de Volumen (Scripts/volume)"
+        print_option "4" "Control de Micrófono (Scripts/mic_volume.sh)"
+        print_option "5" "Cambiar Wallpaper (Scripts/changeWallpaper)"
+        print_option "6" "Wallpaper Aleatorio (Scripts/random-wall)"
+        print_option "7" "Pausar Reproductor (Scripts/player-pause)"
+        print_option "8" "Música Actual (Scripts/now-playing)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/flameshot" "Capturas de pantalla avanzadas con edición" ;;
+            2) run_script "Scripts/grimblast" "Capturas nativas de Wayland" ;;
+            3) run_script "Scripts/volume" "Control avanzado de volumen del sistema" ;;
+            4) run_script "Scripts/mic_volume.sh" "Control del volumen del micrófono" ;;
+            5) run_script "Scripts/changeWallpaper" "Cambiar fondo de pantalla" ;;
+            6) run_script "Scripts/random-wall" "Establecer wallpaper aleatorio" ;;
+            7) run_script "Scripts/player-pause" "Pausar/reanudar reproductor multimedia" ;;
+            8) run_script "Scripts/now-playing" "Mostrar información de la pista actual" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_disk_scripts() {
+    while true; do
+        print_banner
+        print_header "💾 GESTIÓN DE DISCOS"
+        
+        print_option "1" "Montar Dispositivos (Scripts/mount)"
+        print_option "2" "Desmontar Dispositivos (Scripts/umount)"
+        print_option "3" "Información de Discos (Scripts/disk)"
+        print_option "4" "Estado de Discos (Scripts/disco.sh)"
+        print_option "5" "Crear USB Booteable (Scripts/createusb)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/mount" "Montar dispositivos de almacenamiento" ;;
+            2) run_script "Scripts/umount" "Desmontar dispositivos de almacenamiento" ;;
+            3) run_script "Scripts/disk" "Información detallada de discos" ;;
+            4) run_script "Scripts/disco.sh" "Estado actual de discos" ;;
+            5) run_script "Scripts/createusb" "Crear USB de instalación" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_vm_scripts() {
+    while true; do
+        print_banner
+        print_header "🖥️ VIRTUALIZACIÓN"
+        
+        print_option "1" "Gestión de VMs (Scripts/vm)"
+        print_option "2" "Lanzar VM (Scripts/launchvm.sh)"
+        print_option "3" "VM con Wofi (Scripts/vm-wofi.sh)"
+        print_option "4" "Looking Glass (Scripts/looking-glass)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/vm" "Gestión de máquinas virtuales" ;;
+            2) run_script "Scripts/launchvm.sh" "Lanzar máquina virtual específica" ;;
+            3) run_script "Scripts/vm-wofi.sh" "Selector de VMs con interfaz gráfica" ;;
+            4) run_script "Scripts/looking-glass" "Configuración de Looking Glass" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+show_utility_scripts() {
+    while true; do
+        print_banner
+        print_header "🔍 UTILIDADES VARIAS"
+        
+        print_option "1" "Búsqueda con Wofi (Scripts/wofi-search)"
+        print_option "2" "Búsqueda de Fuentes (Scripts/fontsearch)"
+        print_option "3" "Menú Completo (Scripts/fullmenu)"
+        print_option "4" "Cambiar Layout (Scripts/changeLayout)"
+        print_option "5" "Notificaciones (Scripts/notifications)"
+        print_option "6" "Información del Clima (Scripts/weather.sh)"
+        print_option "7" "Figlet Personalizado (Scripts/figlet)"
+        print_option "8" "OneDrive (Scripts/onedrive)"
+        print_option "0" "Volver al menú principal"
+        
+        echo -e "\n${CYAN}Selecciona una opción: ${NC}"
+        read choice
+        
+        case $choice in
+            1) run_script "Scripts/wofi-search" "Búsqueda avanzada con Wofi" ;;
+            2) run_script "Scripts/fontsearch" "Búsqueda de fuentes instaladas" ;;
+            3) run_script "Scripts/fullmenu" "Menú completo de aplicaciones" ;;
+            4) run_script "Scripts/changeLayout" "Cambiar distribución de teclado" ;;
+            5) run_script "Scripts/notifications" "Sistema de notificaciones personalizado" ;;
+            6) run_script "Scripts/weather.sh" "Información meteorológica" ;;
+            7) run_script "Scripts/figlet" "Texto estilizado con Figlet" ;;
+            8) run_script "Scripts/onedrive" "Gestión de OneDrive" ;;
+            0) return ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+main_menu() {
+    while true; do
+        print_banner
+        print_header "🗂️ MENÚ PRINCIPAL - GUÍA DE SCRIPTS"
+        
+        print_option "1" "📋 Ver Orden de Instalación Recomendado"
+        print_option "2" "🚀 Scripts Principales (Instalación y Configuración)"
+        print_option "3" "👨‍💻 Scripts de Desarrollo"
+        print_option "4" "🔧 Scripts del Sistema"
+        print_option "5" "📁 Gestión de Archivos"
+        print_option "6" "🎵 Multimedia y Capturas"
+        print_option "7" "💾 Gestión de Discos"
+        print_option "8" "🖥️ Virtualización"
+        print_option "9" "🔍 Utilidades Varias"
+        print_option "0" "Salir"
+        
+        echo -e "\n${WHITE}Total de scripts disponibles: 50+${NC}"
+        echo -e "${CYAN}Selecciona una categoría: ${NC}"
+        read choice
+        
+        case $choice in
+            1) show_installation_order ;;
+            2) show_main_scripts ;;
+            3) show_development_scripts ;;
+            4) show_system_scripts ;;
+            5) show_file_scripts ;;
+            6) show_multimedia_scripts ;;
+            7) show_disk_scripts ;;
+            8) show_vm_scripts ;;
+            9) show_utility_scripts ;;
+            0) 
+                echo -e "\n${GREEN}¡Gracias por usar la guía de scripts! 🎉${NC}"
+                echo -e "${CYAN}Para documentación completa, consulta: INSTALLATION-ORDER-GUIDE.md${NC}"
+                exit 0 
+                ;;
+            *) echo -e "${RED}Opción inválida${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+# Verificar que estamos en el directorio correcto
+if [[ ! -f "arch-hyprland-installer.sh" ]]; then
+    echo -e "${RED}Error: No se encontró arch-hyprland-installer.sh${NC}"
+    echo -e "${YELLOW}Asegúrate de ejecutar este script desde el directorio principal de dothyprland${NC}"
+    exit 1
+fi
+
+# Iniciar menú principal
+main_menu

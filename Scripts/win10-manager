@@ -1,0 +1,196 @@
+#!/bin/bash
+# Windows 10 VM Manager
+# Script para gestionar la VM de Windows 10 en VMware y conectar vía RDP
+
+VMX_PATH="/home/daniel/mnt/disks/sda2/vmware/Win10/Win10.vmx"
+MOUNT_POINT="/home/daniel/mnt/win10_share"
+CREDS_FILE="$HOME/.config/win10_manager.creds"
+
+# Colores
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+get_vm_status() {
+    if vmrun list | grep -q "$VMX_PATH"; then
+        echo "RUNNING"
+    else
+        echo "STOPPED"
+    fi
+}
+
+get_vm_ip() {
+    vmrun -T ws getGuestIPAddress "$VMX_PATH" 2>/dev/null
+}
+
+check_rdp_port() {
+    local ip=$1
+    timeout 1 bash -c "cat < /dev/tcp/$ip/3389" 2>/dev/null
+    return $?
+}
+
+get_credentials() {
+    # Cargar si existen
+    if [ -f "$CREDS_FILE" ]; then
+        source "$CREDS_FILE"
+    fi
+
+    echo -e "${BLUE}=== Credenciales de Windows ===${NC}"
+    read -p "Usuario [$WIN_USER]: " input_user
+    WIN_USER=${input_user:-$WIN_USER}
+    
+    # Leer password de forma segura
+    echo -n "Contraseña: "
+    read -s input_pass
+    echo ""
+    WIN_PASS=${input_pass:-$WIN_PASS}
+
+    # Opción de guardar
+    read -p "¿Guardar usuario para la próxima? (s/n): " save
+    if [[ "$save" =~ ^[Ss]$ ]]; then
+        mkdir -p "$(dirname "$CREDS_FILE")"
+        echo "WIN_USER=\"$WIN_USER\"" > "$CREDS_FILE"
+        chmod 600 "$CREDS_FILE"
+    fi
+}
+
+show_menu() {
+    status=$(get_vm_status)
+    if [ "$status" == "RUNNING" ]; then
+        display_status="${GREEN}ENCENDIDA${NC}"
+        ip=$(get_vm_ip)
+        [ -n "$ip" ] && display_status="$display_status ($ip)"
+    else
+        display_status="${RED}APAGADA${NC}"
+    fi
+
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Windows 10 VM Manager${NC}"
+    echo -e "${BLUE}       Estado: $display_status${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    
+    options="Conectar (RDP)\nEncender VM\nApagar VM (Soft)\nForzar Apagado\nMontar Carpeta Compartida\nDesmontar Carpeta\nSalir"
+    
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " --height=40% --reverse --border)
+    
+    case "$selected" in
+        "Conectar (RDP)")       do_connect ;;
+        "Encender VM")         do_start ;;
+        "Apagar VM (Soft)")    vmrun -T ws stop "$VMX_PATH" soft; show_menu ;;
+        "Forzar Apagado")      vmrun -T ws stop "$VMX_PATH" hard; show_menu ;;
+        "Montar Carpeta Compartida") do_mount ;;
+        "Desmontar Carpeta")   sudo umount "$MOUNT_POINT" && echo "Desmontado"; sleep 1; show_menu ;;
+        "Salir"|"")             exit 0 ;;
+    esac
+}
+
+do_start() {
+    if [ "$(get_vm_status)" == "STOPPED" ]; then
+        echo -e "${YELLOW}Iniciando Windows 10...${NC}"
+        vmrun -T ws start "$VMX_PATH" nogui
+        echo -e "${YELLOW}Esperando a que el sistema inicie (IP)...${NC}"
+        while [ -z "$(get_vm_ip)" ]; do
+            sleep 2
+            echo -n "."
+        done
+        echo -e "\n${GREEN}VM Lista!${NC}"
+        sleep 1
+    fi
+    show_menu
+}
+
+do_connect() {
+    if [ "$(get_vm_status)" == "STOPPED" ]; then
+        echo -e "${RED}La VM está apagada.${NC}"
+        read -p "¿Deseas encenderla? (s/n): " confirm
+        [[ "$confirm" =~ ^[Ss]$ ]] && do_start || return
+    fi
+
+    ip=$(get_vm_ip)
+    if [ -z "$ip" ]; then
+        echo -e "${RED}No se pudo obtener la IP de la VM.${NC}"
+        read -p "Presiona Enter..."
+        show_menu
+        return
+    fi
+
+    # Verificar puerto RDP
+    if ! check_rdp_port "$ip"; then
+        echo -e "${RED}ERROR: El puerto RDP (3389) está cerrado en $ip.${NC}"
+        echo -e "${YELLOW}Asegúrate de que en Windows:${NC}"
+        echo -e " 1. El 'Escritorio Remoto' esté ACTIVADO."
+        echo -e " 2. El Firewall de Windows permita conexiones RDP."
+        echo ""
+        read -p "Presiona Enter para intentar conectar de todos modos..."
+    fi
+
+    get_credentials
+
+    echo -e "${GREEN}Conectando a $ip...${NC}"
+    echo -e "${YELLOW}Si la ventana no aparece, revisa que Windows tenga contraseña.${NC}"
+    
+    # Intentar conexión con parámetros de compatibilidad máxima
+    xfreerdp /v:"$ip" \
+             /u:"$WIN_USER" \
+             /p:"$WIN_PASS" \
+             /size:100% \
+             /cert-ignore \
+             /dynamic-resolution \
+             /gfx-h264:avc444 \
+             +gfx-progressive \
+             /clipboard \
+             /drive:home,/home/daniel \
+             /audio-mode:0 \
+             /network:auto \
+             /sec:rdp \
+             +compression \
+             /relax-order-checks &> /tmp/xfreerdp_win10.log &
+    
+    pid=$!
+    sleep 2
+    if ps -p $pid > /dev/null; then
+        echo -e "${GREEN}Conexión iniciada correctamente.${NC}"
+        sleep 1
+    else
+        echo -e "${RED}Error al conectar. Log en /tmp/xfreerdp_win10.log${NC}"
+        cat /tmp/xfreerdp_win10.log
+        read -p "Presiona Enter..."
+    fi
+    show_menu
+}
+
+do_mount() {
+    ip=$(get_vm_ip)
+    if [ -z "$ip" ]; then
+        echo -e "${RED}La VM debe estar encendida para montar el disco.${NC}"
+        read -p "Presiona Enter..."
+        show_menu
+        return
+    fi
+
+    get_credentials
+
+    mkdir -p "$MOUNT_POINT"
+    echo -e "${YELLOW}Montando disco compartido (CIFS/SMB)...${NC}"
+    read -p "Nombre del recurso compartido [disco]: " share_name
+    share_name=${share_name:-disco}
+    
+    sudo mount -t cifs "//${ip}/${share_name}" "$MOUNT_POINT" -o username="$WIN_USER",password="$WIN_PASS",uid=$(id -u),gid=$(id -g),vers=3.0
+    
+    if [ $? -eq 0 ]; then
+        echo -e "${GREEN}Montado en $MOUNT_POINT${NC}"
+    else
+        echo -e "${RED}Error al montar. Verifica que el disco esté compartido en Windows.${NC}"
+    fi
+    read -p "Presiona Enter..."
+    show_menu
+}
+
+# Iniciar
+if [ "$1" == "connect" ]; then
+    do_connect
+else
+    show_menu
+fi

@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# Utilizar yad para mostrar un cuadro de diálogo de entrada de texto
+mytext=$(yad --title="ASCII Art Generator" --text="Enter the text for ASCII encoding:" --entry --button="OK:0" --button="Cancel:1" --width=300 --height=100)
+
+# Verificar si se ha cancelado la entrada (se ha presionado Cancel)
+if [ $? -ne 0 ] || [ -z "$mytext" ]; then
+	exit 0
+fi
+
+# Generar el arte ASCII con figlet
+figlet "$mytext" >~/figlet.txt
+
+# Añadir información adicional al archivo
+echo "" >>~/figlet.txt
+echo "Creado por Daniel Diaz (2023)" >>~/figlet.txt
+echo "-----------------------------------------------------" >>~/figlet.txt
+
+# Agregar el formato de comentario a cada línea
+sed -i 's/^/# /; s/$/ /' ~/figlet.txt
+
+# Copiar el texto al portapapeles
+lines=$(cat ~/figlet.txt)
+echo "$lines" | xclip -selection clipboard
+
+echo "Text copied to clipboard!"

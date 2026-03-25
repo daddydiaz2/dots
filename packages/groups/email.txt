@@ -1,0 +1,26 @@
+# Grupo: Correo
+# Configuración completa de correo con Neomutt
+
+# === CLIENTE DE CORREO ===
+neomutt
+
+# === SINCRONIZACIÓN ===
+isync
+mbsync
+
+# === SMTP ===
+msmtp
+
+# === INDEXADO ===
+notmuch
+
+# === POP3 ===
+mpop
+
+# === UTILIDADES ===
+abook
+urlview
+lynx
+
+# === NOTIFICACIONES ===
+# Ya incluido en base: libnotify

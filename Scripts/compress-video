@@ -1,0 +1,112 @@
+#!/bin/bash
+# Comprimir video con ffmpeg (H.265)
+# Uso: compress-video archivo.mp4
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+if [ -z "$1" ]; then
+    echo -e "${RED}Error: No se ha seleccionado ningún archivo${NC}"
+    exit 1
+fi
+
+FILE_PATH="$1"
+
+if [ ! -f "$FILE_PATH" ]; then
+    echo -e "${RED}Error: El archivo no existe${NC}"
+    exit 1
+fi
+
+# Verificar que es un video
+MIME=$(file --mime-type -b "$FILE_PATH")
+if [[ ! "$MIME" =~ ^video/ ]]; then
+    echo -e "${RED}Error: El archivo no es un video${NC}"
+    exit 1
+fi
+
+# Seleccionar calidad
+CALIDAD=$(echo -e "Alta (CRF 23) - Mejor calidad, archivo más grande\nMedia (CRF 28) - Balance recomendado\nBaja (CRF 32) - Archivo pequeño, menos calidad" | fzf --prompt="Calidad > " --height=30% --reverse)
+
+case "$CALIDAD" in
+    "Alta"*)  CRF=23 ;;
+    "Media"*) CRF=28 ;;
+    "Baja"*)  CRF=32 ;;
+    *)        echo -e "${YELLOW}Cancelado${NC}"; exit 0 ;;
+esac
+
+# Seleccionar velocidad
+VELOCIDAD=$(echo -e "Rápido - Menos compresión\nMedio - Balance\nLento - Máxima compresión" | fzf --prompt="Velocidad > " --height=30% --reverse)
+
+case "$VELOCIDAD" in
+    "Rápido"*) PRESET="fast" ;;
+    "Medio"*)  PRESET="medium" ;;
+    "Lento"*)  PRESET="slow" ;;
+    *)         echo -e "${YELLOW}Cancelado${NC}"; exit 0 ;;
+esac
+
+# Generar nombre de salida
+DIRNAME=$(dirname "$FILE_PATH")
+BASENAME=$(basename "$FILE_PATH" .mp4)
+BASENAME=$(basename "$BASENAME" .MP4)
+BASENAME=$(basename "$BASENAME" .mkv)
+BASENAME=$(basename "$BASENAME" .MKV)
+BASENAME=$(basename "$BASENAME" .avi)
+BASENAME=$(basename "$BASENAME" .AVI)
+
+# Preguntar nombre
+echo ""
+echo -e "${YELLOW}Nombre del archivo comprimido (Enter para '${BASENAME}_compressed'):${NC}"
+read -r NEW_NAME
+
+if [[ -z "$NEW_NAME" ]]; then
+    OUTPUT="$DIRNAME/${BASENAME}_compressed.mp4"
+else
+    OUTPUT="$DIRNAME/${NEW_NAME}.mp4"
+fi
+
+# Mostrar info
+ORIGINAL_SIZE=$(du -h "$FILE_PATH" | cut -f1)
+echo ""
+echo -e "${BLUE}══════════════════════════════════════${NC}"
+echo -e "${BLUE}       Comprimiendo Video${NC}"
+echo -e "${BLUE}══════════════════════════════════════${NC}"
+echo -e "Archivo: ${YELLOW}$(basename "$FILE_PATH")${NC}"
+echo -e "Tamaño original: ${YELLOW}$ORIGINAL_SIZE${NC}"
+echo -e "Calidad: ${YELLOW}CRF $CRF${NC}"
+echo -e "Velocidad: ${YELLOW}$PRESET${NC}"
+echo -e "Salida: ${YELLOW}$(basename "$OUTPUT")${NC}"
+echo ""
+echo -e "${YELLOW}Procesando... (esto puede tardar)${NC}"
+echo ""
+
+# Comprimir
+ffmpeg -i "$FILE_PATH" \
+    -c:v libx265 \
+    -crf "$CRF" \
+    -preset "$PRESET" \
+    -c:a aac \
+    -b:a 128k \
+    -tag:v hvc1 \
+    -y \
+    "$OUTPUT" 2>&1 | grep -E "^frame|^size|time="
+
+if [ $? -eq 0 ]; then
+    NEW_SIZE=$(du -h "$OUTPUT" | cut -f1)
+    echo ""
+    echo -e "${GREEN}══════════════════════════════════════${NC}"
+    echo -e "${GREEN}       Compresión completada${NC}"
+    echo -e "${GREEN}══════════════════════════════════════${NC}"
+    echo -e "Original: ${YELLOW}$ORIGINAL_SIZE${NC}"
+    echo -e "Comprimido: ${GREEN}$NEW_SIZE${NC}"
+    echo -e "Archivo: ${GREEN}$OUTPUT${NC}"
+    notify-send "Video comprimido" "De $ORIGINAL_SIZE a $NEW_SIZE"
+else
+    echo -e "${RED}Error al comprimir${NC}"
+    rm -f "$OUTPUT"
+fi
+
+echo ""
+read -p "Presiona Enter para continuar..."

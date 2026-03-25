@@ -1,0 +1,336 @@
+#!/bin/bash
+
+# Update and Maintenance Script for Hyprland Setup
+# Ensures all essential packages are up to date and system is optimized
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+PURPLE='\033[0;35m'
+NC='\033[0m' # No Color
+
+print_header() {
+    echo -e "\n${PURPLE}╔══════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${PURPLE}║${NC} ${CYAN}$1${NC} ${PURPLE}║${NC}"
+    echo -e "${PURPLE}╚══════════════════════════════════════════════════════════════╝${NC}"
+}
+
+print_status() {
+    echo -e "${GREEN}[INFO]${NC} $1"
+}
+
+print_warning() {
+    echo -e "${YELLOW}[WARNING]${NC} $1"
+}
+
+print_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Essential packages to verify and update
+ESSENTIAL_PACKAGES=(
+    "ttf-font-awesome"
+    "fastfetch"
+    "ttf-fira-sans"
+    "ttf-fira-code"
+    "jq"
+    "brightnessctl"
+    "networkmanager"
+    "kitty"
+    "wofi"
+    "mako"
+    "hyprland"
+    "waybar"
+)
+
+NERD_FONTS=(
+    "nerd-fonts-fira-code"
+    "nerd-fonts-jetbrains-mono"
+    "nerd-fonts-hack"
+    "nerd-fonts-cascadia-code"
+)
+
+update_system() {
+    print_header "ACTUALIZANDO SISTEMA"
+    
+    print_status "Actualizando base de datos de paquetes..."
+    sudo pacman -Sy
+    
+    print_status "Actualizando paquetes del sistema..."
+    sudo pacman -Syu --noconfirm
+    
+    if command -v yay &>/dev/null; then
+        print_status "Actualizando paquetes AUR..."
+        yay -Syu --noconfirm
+    else
+        print_warning "Yay no está instalado, saltando actualización de AUR"
+    fi
+    
+    print_status "Sistema actualizado"
+}
+
+verify_essential_packages() {
+    print_header "VERIFICANDO PAQUETES ESENCIALES"
+    
+    local missing_packages=()
+    
+    for package in "${ESSENTIAL_PACKAGES[@]}"; do
+        if pacman -Qi "$package" &>/dev/null; then
+            print_status "$package - Instalado"
+        else
+            print_warning "$package - Faltante"
+            missing_packages+=("$package")
+        fi
+    done
+    
+    if [ ${#missing_packages[@]} -gt 0 ]; then
+        print_status "Instalando paquetes faltantes: ${missing_packages[*]}"
+        sudo pacman -S --noconfirm "${missing_packages[@]}"
+    fi
+    
+    # Check Nerd Fonts
+    local missing_fonts=()
+    for font in "${NERD_FONTS[@]}"; do
+        if ! pacman -Qi "$font" &>/dev/null && ! yay -Qi "$font" &>/dev/null; then
+            missing_fonts+=("$font")
+        fi
+    done
+    
+    if [ ${#missing_fonts[@]} -gt 0 ] && command -v yay &>/dev/null; then
+        print_status "Instalando Nerd Fonts faltantes: ${missing_fonts[*]}"
+        yay -S --noconfirm "${missing_fonts[@]}"
+    fi
+}
+
+clean_system() {
+    print_header "LIMPIANDO SISTEMA"
+    
+    print_status "Limpiando cache de pacman..."
+    sudo pacman -Sc --noconfirm
+    
+    if command -v yay &>/dev/null; then
+        print_status "Limpiando cache de yay..."
+        yay -Sc --noconfirm
+    fi
+    
+    print_status "Limpiando archivos temporales..."
+    sudo rm -rf /tmp/* 2>/dev/null || true
+    
+    print_status "Limpiando logs antiguos..."
+    sudo journalctl --vacuum-time=2weeks
+    
+    print_status "Actualizando cache de fuentes..."
+    fc-cache -fv
+    
+    print_status "Sistema limpio"
+}
+
+optimize_configuration() {
+    print_header "OPTIMIZANDO CONFIGURACIONES"
+    
+    # Reload Hyprland if running
+    if pgrep -f "hyprland" &>/dev/null; then
+        print_status "Recargando configuración de Hyprland..."
+        hyprctl reload
+    fi
+    
+    # Restart user services
+    if pgrep -f "mako" &>/dev/null; then
+        print_status "Reiniciando Mako..."
+        pkill mako
+        sleep 1
+        mako &>/dev/null &
+    fi
+    
+    # Check and restart NetworkManager if needed
+    if ! systemctl is-active NetworkManager &>/dev/null; then
+        print_status "Iniciando NetworkManager..."
+        sudo systemctl start NetworkManager
+    fi
+    
+    print_status "Configuraciones optimizadas"
+}
+
+update_development_tools() {
+    print_header "ACTUALIZANDO HERRAMIENTAS DE DESARROLLO"
+    
+    # Update Python versions via pyenv
+    if command -v pyenv &>/dev/null; then
+        print_status "Actualizando pyenv..."
+        if [ -d "$(pyenv root)/.git" ]; then
+            git -C "$(pyenv root)" pull
+        fi
+        
+        # Check for new Python versions
+        local latest_python=$(pyenv install --list | grep -E "^\s*3\.[0-9]+\.[0-9]+$" | tail -1 | xargs)
+        if [ -n "$latest_python" ]; then
+            if ! pyenv versions --bare | grep -q "$latest_python"; then
+                print_status "Nueva versión de Python disponible: $latest_python"
+                read -p "¿Instalar Python $latest_python? (y/N): " -n 1 -r
+                echo
+                if [[ $REPLY =~ ^[Yy]$ ]]; then
+                    pyenv install "$latest_python"
+                fi
+            fi
+        fi
+    fi
+    
+    # Update Node.js versions via fnm
+    if command -v fnm &>/dev/null; then
+        print_status "Verificando versiones de Node.js..."
+        
+        # Install latest LTS if not present
+        fnm install --lts &>/dev/null || true
+        
+        # List current versions
+        print_status "Versiones de Node.js instaladas:"
+        fnm list
+    fi
+    
+    # Update VS Code extensions if VS Code is installed
+    if command -v code &>/dev/null; then
+        print_status "Actualizando extensiones de VS Code..."
+        code --update-extensions &>/dev/null || true
+    fi
+}
+
+check_system_health() {
+    print_header "VERIFICANDO SALUD DEL SISTEMA"
+    
+    # Check disk space
+    local disk_usage=$(df / | awk 'NR==2 {print $5}' | sed 's/%//')
+    if [ "$disk_usage" -gt 90 ]; then
+        print_warning "Espacio en disco bajo: ${disk_usage}% usado"
+    else
+        print_status "Espacio en disco: ${disk_usage}% usado"
+    fi
+    
+    # Check memory usage
+    local memory_usage=$(free | awk 'NR==2{printf "%.0f", $3*100/$2}')
+    if [ "$memory_usage" -gt 90 ]; then
+        print_warning "Uso de memoria alto: ${memory_usage}%"
+    else
+        print_status "Uso de memoria: ${memory_usage}%"
+    fi
+    
+    # Check for failed services
+    local failed_services=$(systemctl --failed --no-legend | wc -l)
+    if [ "$failed_services" -gt 0 ]; then
+        print_warning "$failed_services servicios fallidos"
+        systemctl --failed --no-legend
+    else
+        print_status "Todos los servicios funcionando correctamente"
+    fi
+    
+    # Check for available updates
+    local updates=$(checkupdates 2>/dev/null | wc -l || echo "0")
+    if [ "$updates" -gt 0 ]; then
+        print_warning "$updates actualizaciones disponibles"
+    else
+        print_status "Sistema actualizado"
+    fi
+}
+
+show_summary() {
+    print_header "RESUMEN DE MANTENIMIENTO"
+    
+    echo "📊 Estado del sistema:"
+    echo "   • Kernel: $(uname -r)"
+    echo "   • Uptime: $(uptime -p)"
+    echo "   • Paquetes instalados: $(pacman -Q | wc -l)"
+    echo "   • Última actualización: $(date)"
+    
+    echo ""
+    echo "🎯 Herramientas de desarrollo:"
+    if command -v pyenv &>/dev/null; then
+        echo "   • Python: $(pyenv global 2>/dev/null || echo 'No configurado')"
+    fi
+    if command -v fnm &>/dev/null; then
+        echo "   • Node.js: $(fnm current 2>/dev/null || echo 'No configurado')"
+    fi
+    if command -v git &>/dev/null; then
+        echo "   • Git: $(git --version | awk '{print $3}')"
+    fi
+    
+    echo ""
+    echo "🎨 Configuración de Hyprland:"
+    echo "   • Hyprland: $(hyprctl version | head -1 | awk '{print $2}' || echo 'No disponible')"
+    echo "   • Fuentes instaladas: $(fc-list | wc -l)"
+    echo "   • Servicios activos: $(systemctl --user list-units --state=active | grep -c "active")"
+    
+    echo ""
+    echo "💡 Comandos útiles:"
+    echo "   • Verificar paquetes: Scripts/verify-essential-packages"
+    echo "   • Gestionar fuentes: Scripts/font-manager"
+    echo "   • Verificar sistema: Scripts/system-health-check"
+    echo "   • Gestionar desarrollo: Scripts/dev-manager"
+}
+
+full_maintenance() {
+    print_header "MANTENIMIENTO COMPLETO DEL SISTEMA"
+    
+    update_system
+    verify_essential_packages
+    update_development_tools
+    optimize_configuration
+    clean_system
+    check_system_health
+    show_summary
+    
+    print_header "MANTENIMIENTO COMPLETADO"
+    print_status "¡Tu sistema Hyprland está optimizado y actualizado!"
+}
+
+show_menu() {
+    while true; do
+        clear
+        echo -e "${CYAN}╔══════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║${NC}              ${PURPLE}MANTENIMIENTO DEL SISTEMA${NC}              ${CYAN}║${NC}"
+        echo -e "${CYAN}╚══════════════════════════════════════════════════════════════╝${NC}"
+        echo
+        echo -e "${GREEN}1.${NC}  Actualizar sistema completo"
+        echo -e "${GREEN}2.${NC}  Verificar paquetes esenciales"
+        echo -e "${GREEN}3.${NC}  Limpiar sistema"
+        echo -e "${GREEN}4.${NC}  Optimizar configuraciones"
+        echo -e "${GREEN}5.${NC}  Actualizar herramientas de desarrollo"
+        echo -e "${GREEN}6.${NC}  Verificar salud del sistema"
+        echo -e "${GREEN}7.${NC}  Mostrar resumen del sistema"
+        echo -e "${GREEN}8.${NC}  Mantenimiento completo"
+        echo -e "${GREEN}0.${NC}  Salir"
+        echo
+        
+        read -p "$(echo -e "${CYAN}Selecciona una opción: ${NC}")" choice
+        
+        case $choice in
+            1) update_system ;;
+            2) verify_essential_packages ;;
+            3) clean_system ;;
+            4) optimize_configuration ;;
+            5) update_development_tools ;;
+            6) check_system_health ;;
+            7) show_summary ;;
+            8) full_maintenance ;;
+            0) exit 0 ;;
+            *) echo "Opción inválida" ;;
+        esac
+        
+        echo ""
+        read -p "Presiona Enter para continuar..."
+    done
+}
+
+main() {
+    echo -e "${CYAN}SCRIPT DE MANTENIMIENTO PARA HYPRLAND${NC}"
+    echo -e "${CYAN}=====================================${NC}"
+    echo
+    echo "Este script mantiene tu sistema Hyprland optimizado y actualizado,"
+    echo "incluyendo todos los paquetes esenciales que mencionaste."
+    echo
+    
+    show_menu
+}
+
+main "$@"

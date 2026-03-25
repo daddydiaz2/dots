@@ -1,0 +1,129 @@
+#!/bin/bash
+
+VM_DIR="$HOME/maquinasvirtuales"
+mkdir -p "$VM_DIR"
+
+case "$1" in
+    list)
+        echo "=== VMs Disponibles ==="
+        virsh list --all
+        ;;
+
+    create)
+        echo "=== Crear Nueva VM ==="
+
+        read -p "Nombre de la VM: " NAME
+        if virsh dominfo "$NAME" &>/dev/null; then
+            echo "Error: Ya existe una VM con ese nombre"
+            exit 1
+        fi
+
+        echo ""
+        echo "Sistemas disponibles:"
+        echo "  1) Windows 10"
+        echo "  2) Windows 11"
+        echo "  3) Linux"
+        echo "  4) Otro"
+        read -p "Selecciona (1-4): " OS_TYPE
+
+        case "$OS_TYPE" in
+            1) OS_VARIANT="win10" ;;
+            2) OS_VARIANT="win11" ;;
+            3) OS_VARIANT="generic" ;;
+            *) OS_VARIANT="generic" ;;
+        esac
+
+        echo ""
+        read -p "Ruta de la ISO: " ISO
+        if [ ! -f "$ISO" ]; then
+            echo "Error: No existe el archivo ISO"
+            exit 1
+        fi
+
+        echo ""
+        echo "Configuración recomendada:"
+        echo "  - Windows 10/11: 4096 MB RAM, 4 CPUs, 60 GB disco"
+        echo "  - Linux: 2048 MB RAM, 2 CPUs, 20 GB disco"
+        read -p "RAM (MB) [4096]: " RAM
+        RAM=${RAM:-4096}
+
+        read -p "CPUs [4]: " CPUS
+        CPUS=${CPUS:-4}
+
+        read -p "Disco (GB) [60]: " DISK
+        DISK=${DISK:-60}
+
+        echo ""
+        echo "=== Resumen ==="
+        echo "Nombre: $NAME"
+        echo "OS: $OS_VARIANT"
+        echo "ISO: $ISO"
+        echo "RAM: ${RAM}MB"
+        "CPUs: $CPUS"
+        echo "Disco: ${DISK}GB"
+        read -p "¿Crear VM? (s/n): " CONFIRM
+        if [ "$CONFIRM" != "s" ] && [ "$CONFIRM" != "S" ]; then
+            echo "Cancelado"
+            exit 0
+        fi
+
+        echo ""
+        echo "Creando VM '$NAME'..."
+
+        virt-install \
+            --name "$NAME" \
+            --ram "$RAM" \
+            --vcpus "$CPUS" \
+            --disk path="$VM_DIR/$NAME.qcow2,size=$DISK,format=qcow2" \
+            --cdrom "$ISO" \
+            --os-variant "$OS_VARIANT" \
+            --network bridge=virbr0 \
+            --graphics vnc \
+            --boot uefi \
+            --autostart \
+            --noautoconsole
+
+        if [ $? -eq 0 ]; then
+            echo ""
+            echo " VM '$NAME' creada exitosamente"
+            echo "  Para iniciar: vm start $NAME"
+            echo "  Para ver: vm vnc $NAME"
+        else
+            echo "Error al crear la VM"
+        fi
+        ;;
+
+    delete)
+        if [ -z "$2" ]; then
+            echo "Uso: vm delete <nombre>"
+            virsh list --name
+            exit 1
+        fi
+
+        echo "=== Eliminar VM '$2' ==="
+        echo "Esto eliminará la VM y su disco."
+        read -p "¿Estás seguro? (s/n): " CONFIRM
+        if [ "$CONFIRM" != "s" ] && [ "$CONFIRM" != "S" ]; then
+            echo "Cancelado"
+            exit 0
+        fi
+
+        virsh destroy "$2" 2>/dev/null
+        virsh undefine "$2" --storage "$VM_DIR/$2.qcow2"
+        echo "VM '$2' eliminada"
+        ;;
+
+    help|*)
+        echo "=== Gestor de VMs QEMU/KVM ==="
+        echo ""
+        echo "Comandos:"
+        echo "  vm list              - Listar VMs"
+        echo "  vm create            - Crear VM (interactivo)"
+        echo "  vm delete <nombre>   - Eliminar VM"
+        echo ""
+        echo "Ejemplo:"
+        echo "  vm create   # Sigue los pasos"
+        echo "  vm start win10"
+        echo "  vm vnc win10"
+        ;;
+esac

@@ -1,0 +1,91 @@
+# Paquetes de AUR - Arch Linux Hyprland
+# Instalar con: yay -S <paquete>
+
+# === AUR HELPER ===
+yay-bin
+
+# === CHAOTIC AUR (si está disponible) ===
+chaotic-keyring
+chaotic-mirrorlist
+
+# === NAVEGADORES ===
+google-chrome
+firefox
+
+# === DESARROLLO ===
+neovim
+lazygit
+lazydocker
+omnisharp-roslyn
+pyright
+rust-analyzer
+
+docker-compose
+fnm
+pyenv
+
+# === MULTIMEDIA ===
+spotify-launcher
+spicetify-cli
+spicetify-marketplace-bin
+mpv
+flameshot
+satty
+
+# === OFIMÁTICA ===
+onlyoffice-bin
+
+# === COMUNICACIÓN ===
+telegram-desktop-bin
+
+# === FONTS ADICIONALES ===
+# (Ya incluidas en oficiales, pero por si acaso)
+
+# === UTILIDADES ===
+anydesk-bin
+vmware-workstation
+open-vm-tools
+
+# === PIPEWIRE Y AUDIO ===
+pipewire
+pipewire-alsa
+pipewire-jack
+pipewire-pulse
+wireplumber
+noise-suppression-for-voice
+
+# === CORREO (opcional) ===
+neomutt
+isync
+msmtp
+notmuch
+mpop
+abook
+urlview
+
+# === OTROS ===
+portless-bin
+youtube-dl-git
+youtube-dl-gui
+yt-dlp
+transmission-cli
+transmission-gtk
+
+# === .NET ===
+dotnet-sdk-8.0
+dotnet-targeting-pack-8.0
+aspnet-runtime-8.0
+aspnet-targeting-pack-8.0
+mono
+
+# === VM TOOLS ===
+# vmware-workstation ya listado arriba
+
+# === FUENTES EXTRA ===
+# ttf-ioskeley-mono (si está en AUR)
+
+# === EDITORES Y HERRAMIENTAS ===
+navicat
+
+# === MONITORES ===
+nwg-displays

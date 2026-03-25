@@ -1,0 +1,20 @@
+# Grupo: Virtual Machines
+# Herramientas para máquinas virtuales
+
+# === VMWARE ===
+vmware-workstation
+open-vm-tools
+
+# === UTILIDADES ===
+qemu-desktop
+libvirt
+virt-manager
+iptables-nft
+dnsmasq
+
+# === VBOX (opcional) ===
+# virtualbox
+# virtualbox-host-modules-arch
+
+# === OTROS ===
+sshfs

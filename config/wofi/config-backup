@@ -1,0 +1,46 @@
+## Wofi Config - Configuración Simplificada
+
+## General
+show=drun
+prompt=Buscar...
+normal_window=true
+layer=top
+term=kitty
+columns=1
+
+## Geometry
+width=600
+height=400
+location=1
+xoffset=0
+yoffset=-200
+lines=10
+orientation=vertical
+halign=fill
+line_wrap=off
+dynamic_lines=true
+
+## Images
+allow_markup=true
+allow_images=true
+image_size=24
+
+## Search
+exec_search=false
+hide_search=false
+parse_search=false
+insensitive=true
+
+## Other
+hide_scroll=true
+no_actions=false
+sort_order=default
+gtk_dark=true
+filter_rate=100
+matching=contains
+content_halign=fill
+placeholder_text=Escriba para buscar aplicaciones...
+
+## Keys
+key_expand=Tab
+key_exit=Escape

@@ -1,0 +1,385 @@
+#!/bin/bash
+# SSH Manager - Script unificado para gestionar conexiones SSH
+# Uso: ssh-manager [connect|mount|add|remove|list|edit|unmount-all]
+
+SSH_CONFIG="$HOME/.ssh/config"
+SSH_DIR="$HOME/.ssh"
+MOUNT_DIR="$HOME/mnt"
+
+mkdir -p "$SSH_DIR" "$MOUNT_DIR"
+touch "$SSH_CONFIG"
+chmod 600 "$SSH_CONFIG"
+
+# Colores
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+get_hosts() {
+    grep -E "^Host\s+" "$SSH_CONFIG" 2>/dev/null | awk '{print $2}' | grep -v '\*'
+}
+
+show_menu() {
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       SSH Manager${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    
+    options="Conectar (SSH)\nMontar (SSHFS)\nAgregar servidor\nConfigurar clave SSH\nEliminar servidor\nListar servidores\nEditar config\nDesmontar todos\nSalir"
+    
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " --height=50% --reverse --border)
+    
+    case "$selected" in
+        "Conectar (SSH)")       do_connect ;;
+        "Montar (SSHFS)")       do_mount ;;
+        "Agregar servidor")     do_add ;;
+        "Configurar clave SSH") do_setup_key ;;
+        "Eliminar servidor")    do_remove ;;
+        "Listar servidores")    do_list; read -p "Presiona Enter para continuar..."; show_menu ;;
+        "Editar config")        ${EDITOR:-nvim} "$SSH_CONFIG"; show_menu ;;
+        "Desmontar todos")      do_unmount_all; show_menu ;;
+        "Salir"|"")             exit 0 ;;
+    esac
+}
+
+do_connect() {
+    hosts=$(get_hosts)
+    if [[ -z "$hosts" ]]; then
+        echo -e "${RED}No hay servidores configurados${NC}"
+        echo -e "${YELLOW}Usa 'Agregar servidor' primero${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    selected=$(echo "$hosts" | fzf --prompt="SSH Conectar > " --height=40% --reverse --preview="grep -A5 'Host {}$' $SSH_CONFIG" --preview-window=right:40%)
+    
+    if [[ -n "$selected" ]]; then
+        echo -e "${GREEN}Conectando a $selected...${NC}"
+        ssh "$selected"
+    fi
+    show_menu
+}
+
+do_setup_key() {
+    hosts=$(get_hosts)
+    if [[ -z "$hosts" ]]; then
+        echo -e "${RED}No hay servidores configurados${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    # Mostrar estado de claves
+    host_list=""
+    for host in $hosts; do
+        if ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" exit 2>/dev/null; then
+            host_list+="$host [CLAVE OK]\n"
+        else
+            host_list+="$host\n"
+        fi
+    done
+    
+    selected=$(echo -e "$host_list" | sed '/^$/d' | fzf --prompt="Configurar clave para > " --height=40% --reverse)
+    selected=$(echo "$selected" | awk '{print $1}')
+    
+    if [[ -z "$selected" ]]; then
+        show_menu
+        return
+    fi
+    
+    # Verificar si ya tiene clave configurada
+    if ssh -o BatchMode=yes -o ConnectTimeout=5 "$selected" exit 2>/dev/null; then
+        echo -e "${GREEN}Este servidor ya tiene clave SSH configurada${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    # Verificar si existe clave local
+    if [[ ! -f "$SSH_DIR/id_ed25519.pub" ]] && [[ ! -f "$SSH_DIR/id_rsa.pub" ]]; then
+        echo -e "${YELLOW}No tienes clave SSH. Creando una...${NC}"
+        ssh-keygen -t ed25519 -f "$SSH_DIR/id_ed25519" -N "" -C "$USER@$(hostname)"
+        if [[ $? -ne 0 ]]; then
+            echo -e "${RED}Error al crear clave${NC}"
+            read -p "Presiona Enter para continuar..."
+            show_menu
+            return
+        fi
+        echo -e "${GREEN}Clave creada exitosamente${NC}"
+    fi
+    
+    # Copiar clave al servidor
+    echo -e "${YELLOW}Copiando clave a $selected...${NC}"
+    echo -e "${YELLOW}Se te pedirá la contraseña UNA ÚLTIMA VEZ${NC}"
+    ssh-copy-id "$selected"
+    
+    if [[ $? -eq 0 ]]; then
+        echo -e "${GREEN}Clave configurada exitosamente${NC}"
+        echo -e "${GREEN}Ya no necesitarás contraseña para $selected${NC}"
+    else
+        echo -e "${RED}Error al copiar clave${NC}"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_mount() {
+    if ! command -v sshfs &> /dev/null; then
+        echo -e "${RED}sshfs no está instalado${NC}"
+        echo -e "${YELLOW}Instálalo con: sudo pacman -S sshfs${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    hosts=$(get_hosts)
+    if [[ -z "$hosts" ]]; then
+        echo -e "${RED}No hay servidores configurados${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    # Mostrar estado de montaje
+    host_list=""
+    for host in $hosts; do
+        if mountpoint -q "$MOUNT_DIR/$host" 2>/dev/null; then
+            host_list+="$host [MONTADO]\n"
+        else
+            host_list+="$host\n"
+        fi
+    done
+    
+    selected=$(echo -e "$host_list" | sed '/^$/d' | fzf --prompt="SSHFS > " --height=40% --reverse)
+    selected=$(echo "$selected" | awk '{print $1}')
+    
+    if [[ -z "$selected" ]]; then
+        show_menu
+        return
+    fi
+    
+    mount_point="$MOUNT_DIR/$selected"
+    mkdir -p "$mount_point"
+    
+    if mountpoint -q "$mount_point" 2>/dev/null; then
+        action=$(echo -e "Desmontar\nAbrir en Ranger\nAbrir en terminal\nCancelar" | fzf --prompt="$selected montado > " --height=25% --reverse)
+        case "$action" in
+            "Desmontar")
+                fusermount -u "$mount_point"
+                echo -e "${GREEN}Desmontado: $selected${NC}"
+                sleep 1
+                ;;
+            "Abrir en Ranger")
+                ranger "$mount_point"
+                ;;
+            "Abrir en terminal")
+                cd "$mount_point" && exec $SHELL
+                ;;
+        esac
+    else
+        echo -e "${YELLOW}Montando $selected...${NC}"
+        
+        # Obtener directorio remoto
+        remote_dir=$(echo -e "/\n/home\n/var\n/etc\nOtro (especificar)" | fzf --prompt="Directorio remoto > " --height=25% --reverse)
+        
+        if [[ "$remote_dir" == "Otro (especificar)" ]]; then
+            read -p "Directorio remoto: " remote_dir
+        fi
+        
+        sshfs "$selected:$remote_dir" "$mount_point" -o follow_symlinks,reconnect,ServerAliveInterval=15
+        
+        if [[ $? -eq 0 ]]; then
+            echo -e "${GREEN}Montado exitosamente en $mount_point${NC}"
+            action=$(echo -e "Abrir en Ranger\nAbrir en terminal\nVolver al menú" | fzf --prompt="¿Qué hacer? > " --height=20% --reverse)
+            case "$action" in
+                "Abrir en Ranger")
+                    ranger "$mount_point"
+                    ;;
+                "Abrir en terminal")
+                    cd "$mount_point" && exec $SHELL
+                    ;;
+            esac
+        else
+            echo -e "${RED}Error al montar${NC}"
+            read -p "Presiona Enter para continuar..."
+        fi
+    fi
+    show_menu
+}
+
+do_add() {
+    echo -e "${BLUE}=== Agregar nuevo servidor ===${NC}"
+    echo ""
+    
+    read -p "Nombre/Alias (ej: mi-servidor): " name
+    if [[ -z "$name" ]]; then
+        echo -e "${RED}Nombre requerido${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    # Verificar si ya existe
+    if grep -q "^Host $name$" "$SSH_CONFIG" 2>/dev/null; then
+        echo -e "${RED}El servidor '$name' ya existe${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    read -p "Hostname/IP: " hostname
+    if [[ -z "$hostname" ]]; then
+        echo -e "${RED}Hostname requerido${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    read -p "Usuario: " user
+    if [[ -z "$user" ]]; then
+        echo -e "${RED}Usuario requerido${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    read -p "Puerto [22]: " port
+    port=${port:-22}
+    
+    read -p "Ruta clave SSH (Enter para default): " keyfile
+    
+    # Agregar al config
+    echo "" >> "$SSH_CONFIG"
+    echo "Host $name" >> "$SSH_CONFIG"
+    echo "    HostName $hostname" >> "$SSH_CONFIG"
+    echo "    User $user" >> "$SSH_CONFIG"
+    echo "    Port $port" >> "$SSH_CONFIG"
+    if [[ -n "$keyfile" ]]; then
+        echo "    IdentityFile $keyfile" >> "$SSH_CONFIG"
+    fi
+    
+    echo ""
+    echo -e "${GREEN}Servidor '$name' agregado exitosamente${NC}"
+    echo -e "Conectar con: ${YELLOW}ssh $name${NC}"
+    
+    read -p "¿Configurar clave SSH ahora? (recomendado) [S/n] " -n 1 -r
+    echo
+    if [[ ! $REPLY =~ ^[Nn]$ ]]; then
+        # Verificar si existe clave local
+        if [[ ! -f "$SSH_DIR/id_ed25519.pub" ]] && [[ ! -f "$SSH_DIR/id_rsa.pub" ]]; then
+            echo -e "${YELLOW}Creando clave SSH...${NC}"
+            ssh-keygen -t ed25519 -f "$SSH_DIR/id_ed25519" -N "" -C "$USER@$(hostname)"
+        fi
+        echo -e "${YELLOW}Copiando clave a $name (última vez que pedirá contraseña)...${NC}"
+        ssh-copy-id "$name"
+        if [[ $? -eq 0 ]]; then
+            echo -e "${GREEN}Listo! Ya no necesitarás contraseña para $name${NC}"
+        fi
+        read -p "Presiona Enter para continuar..."
+    fi
+    
+    show_menu
+}
+
+do_remove() {
+    hosts=$(get_hosts)
+    if [[ -z "$hosts" ]]; then
+        echo -e "${RED}No hay servidores para eliminar${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    selected=$(echo "$hosts" | fzf --prompt="Eliminar servidor > " --height=40% --reverse --preview="grep -A5 'Host {}$' $SSH_CONFIG")
+    
+    if [[ -n "$selected" ]]; then
+        echo -e "${YELLOW}¿Eliminar '$selected'? [s/N]${NC}"
+        read -n 1 -r
+        echo
+        if [[ $REPLY =~ ^[Ss]$ ]]; then
+            # Desmontar si está montado
+            if mountpoint -q "$MOUNT_DIR/$selected" 2>/dev/null; then
+                fusermount -u "$MOUNT_DIR/$selected"
+            fi
+            
+            # Crear archivo temporal sin el host
+            awk -v host="$selected" '
+                /^Host / { 
+                    if ($2 == host) { skip=1; next } 
+                    else { skip=0 } 
+                }
+                !skip { print }
+            ' "$SSH_CONFIG" > "$SSH_CONFIG.tmp"
+            mv "$SSH_CONFIG.tmp" "$SSH_CONFIG"
+            
+            echo -e "${GREEN}Servidor '$selected' eliminado${NC}"
+        fi
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_list() {
+    echo -e "${BLUE}=== Servidores configurados ===${NC}"
+    echo ""
+    
+    hosts=$(get_hosts)
+    if [[ -z "$hosts" ]]; then
+        echo -e "${YELLOW}No hay servidores configurados${NC}"
+        return
+    fi
+    
+    for host in $hosts; do
+        hostname=$(grep -A3 "^Host $host$" "$SSH_CONFIG" | grep "HostName" | awk '{print $2}')
+        user=$(grep -A3 "^Host $host$" "$SSH_CONFIG" | grep "User" | awk '{print $2}')
+        port=$(grep -A4 "^Host $host$" "$SSH_CONFIG" | grep "Port" | awk '{print $2}')
+        port=${port:-22}
+        
+        if mountpoint -q "$MOUNT_DIR/$host" 2>/dev/null; then
+            status="${GREEN}[MONTADO]${NC}"
+        else
+            status=""
+        fi
+        
+        echo -e "  ${GREEN}$host${NC} $status"
+        echo -e "    └─ $user@$hostname:$port"
+    done
+    echo ""
+}
+
+do_unmount_all() {
+    hosts=$(get_hosts)
+    unmounted=0
+    
+    for host in $hosts; do
+        if mountpoint -q "$MOUNT_DIR/$host" 2>/dev/null; then
+            fusermount -u "$MOUNT_DIR/$host"
+            echo -e "${GREEN}Desmontado: $host${NC}"
+            ((unmounted++))
+        fi
+    done
+    
+    if [[ $unmounted -eq 0 ]]; then
+        echo -e "${YELLOW}No hay servidores montados${NC}"
+    else
+        echo -e "${GREEN}$unmounted servidor(es) desmontado(s)${NC}"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+}
+
+# Procesar argumentos o mostrar menú
+case "$1" in
+    connect)     do_connect ;;
+    mount)       do_mount ;;
+    add)         do_add ;;
+    remove)      do_remove ;;
+    list)        do_list ;;
+    edit)        ${EDITOR:-nvim} "$SSH_CONFIG" ;;
+    unmount-all) do_unmount_all ;;
+    *)           show_menu ;;
+esac

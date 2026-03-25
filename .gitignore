@@ -1,0 +1,26 @@
+# Ignorar archivos sensibles
+config/mutt/accounts/
+config/msmtp/config
+config/imapnotify/*.conf
+config/google-chrome/
+config/obs-studio/
+config/onlyoffice/
+config/yay/
+config/transmission/
+# Ignorar caché y temporales
+*.log
+*.tmp
+*.cache
+*.bak
+*.backup
+*.lock
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+.directory
+# Archivos grandes
+*.mp4
+*.mkv
+*.iso
+*.tar.gz
+*.zip

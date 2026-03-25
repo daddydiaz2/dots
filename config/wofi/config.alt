@@ -1,0 +1,45 @@
+## Wofi Config - Autocompletado Optimizado
+
+## General
+show=drun
+prompt=Buscar...
+normal_window=false
+layer=overlay
+term=kitty
+columns=1
+
+## Geometry
+width=800px
+height=400px
+location=0
+lines=10
+orientation=vertical
+halign=fill
+line_wrap=off
+dynamic_lines=true
+
+## Images
+allow_markup=true
+allow_images=true
+image_size=32
+
+## Search - Configuración optimizada para autocompletado
+exec_search=false
+hide_search=false
+parse_search=true
+insensitive=true
+cache_file=/tmp/wofi-drun
+
+## Other - Configuración para mejor experiencia
+hide_scroll=false
+no_actions=false
+sort_order=default
+gtk_dark=true
+filter_rate=100
+matching=contains
+content_halign=fill
+placeholder_text=Escriba para buscar aplicaciones...
+
+## Keys
+key_expand=Tab
+key_exit=Escape

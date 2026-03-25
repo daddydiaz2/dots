@@ -1,0 +1,154 @@
+# GLOBAL CONFIGURATION
+max-history=500
+sort=-time
+output=
+layer=overlay
+
+# BINDING OPTIONS
+on-button-left=dismiss
+on-button-middle=none
+on-button-right=dismiss-all
+on-touch=dismiss
+on-notify=exec mpv /usr/share/sounds/freedesktop/stereo/message.oga
+
+# STYLE OPTIONS - Catppuccin Mocha theme
+font=CaskaydiaCove Nerd Font Mono 14
+width=400
+height=150
+margin=15,20,15
+padding=20
+border-size=3
+border-radius=15
+icons=1
+max-icon-size=64
+icon-path=/usr/share/icons/Adwaita:/usr/share/icons/breeze:/usr/share/pixmaps
+markup=1
+actions=1
+history=1
+text-alignment=center
+default-timeout=5000
+ignore-timeout=0
+max-visible=5
+anchor=top-center
+
+# Catppuccin Mocha colors
+background-color=#1e1e2e
+text-color=#cdd6f4
+border-color=#89b4fa
+progress-color=over #74c7ec
+
+# GROUP BY APPLICATION
+[grouped=true]
+format=<b>%s</b>\n%b
+
+# URGENCY LEVELS
+[urgency=low]
+border-color=#6c7086
+background-color=#11111b
+default-timeout=3000
+
+[urgency=normal]
+border-color=#89b4fa
+background-color=#1e1e2e
+default-timeout=5000
+
+[urgency=critical]
+border-color=#f38ba8
+background-color=#313244
+text-color=#f38ba8
+default-timeout=0
+
+# APPLICATION SPECIFIC
+[app-name="Spotify"]
+border-color=#a6e3a1
+background-color=#11111b
+
+[app-name="Discord"]
+border-color=#b4befe
+background-color=#11111b
+
+[app-name="VS Code"]
+border-color=#74c7ec
+background-color=#11111b
+
+[summary~="battery"]
+border-color=#f9e2af
+background-color=#11111b
+
+[summary~="volume"]
+border-color=#fab387
+background-color=#11111b
+
+[category=mpd]
+border-color=#f9e2af
+default-timeout=2000
+group-by=category
+
+# Configuración específica para notificaciones de correo
+[app-name="mail-notifier"]
+default-timeout=8000
+on-button-left=exec /home/daniel/Scripts/mail-action-handler open
+background-color=#1e1e2e
+border-color=#94e2d5
+text-color=#cdd6f4
+icon-path=/usr/share/icons/Adwaita:/usr/share/icons/breeze:/usr/share/pixmaps
+
+# Configuración para diferentes tipos de notificaciones con iconos
+[summary~="battery"]
+border-color=#f9e2af
+background-color=#11111b
+icon-path=/usr/share/icons/Adwaita/symbolic/status/battery-*
+
+[summary~="volume"]
+border-color=#fab387
+background-color=#11111b
+icon-path=/usr/share/icons/Adwaita/symbolic/status/audio-*
+
+[summary~="network"]
+border-color=#74c7ec
+background-color=#11111b
+icon-path=/usr/share/icons/Adwaita/symbolic/status/network-*
+
+[category=mpd]
+border-color=#f9e2af
+default-timeout=2000
+group-by=category
+icon-path=/usr/share/icons/Adwaita/symbolic/apps/multimedia-*
+
+# Configuración específica para notificaciones de YouTube
+[app-name="YouTube"]
+default-timeout=3000
+ignore-timeout=1
+background-color=#ff0000
+border-color=#ffffff
+text-color=#ffffff
+
+[app-name="youtube"]
+default-timeout=3000
+ignore-timeout=1
+background-color=#ff0000
+border-color=#ffffff
+text-color=#ffffff
+
+[summary~="YouTube"]
+default-timeout=3000
+ignore-timeout=1
+background-color=#ff0000
+border-color=#ffffff
+text-color=#ffffff
+
+[summary~="youtube"]
+default-timeout=3000
+ignore-timeout=1
+background-color=#ff0000
+border-color=#ffffff
+text-color=#ffffff
+
+# Configuración para notificaciones de Google Chrome con YouTube
+[app-name="Google Chrome"]
+default-timeout=3000
+ignore-timeout=1
+
+[app-name="chrome"]
+default-timeout=3000
+ignore-timeout=1

@@ -1,0 +1,414 @@
+#!/bin/bash
+# Dotnet Deploy - Script de deploy para aplicaciones .NET con SSH
+# Uso: dotnet-deploy [production|staging] [--remote servidor]
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+ENVIRONMENT=${1:-production}
+CONFIGURATION="Release"
+PUBLISH_DIR="./publish"
+CONFIG_FILE="$HOME/.config/dotnet-deploy.conf"
+
+# Crear directorio de config si no existe
+mkdir -p "$(dirname "$CONFIG_FILE")"
+
+show_header() {
+    echo -e "${BLUE}═══════════════════════════════════════════════════════════${NC}"
+    echo -e "${BLUE}    Dotnet Deploy - ${ENVIRONMENT}${NC}"
+    echo -e "${BLUE}═══════════════════════════════════════════════════════════${NC}"
+    echo ""
+}
+
+# Guardar configuración de servidor
+save_server_config() {
+    local name=$1
+    local host=$2
+    local user=$3
+    local path=$4
+    local service=$5
+
+    # Leer config actual o crear nueva
+    local config="{}"
+    if [[ -f "$CONFIG_FILE" ]]; then
+        config=$(cat "$CONFIG_FILE")
+    fi
+
+    # Agregar/actualizar servidor usando jq si está disponible, sino manual
+    if command -v jq &> /dev/null; then
+        config=$(echo "$config" | jq --arg name "$name" --arg host "$host" --arg user "$user" --arg path "$path" --arg service "$service" \
+            '.servers[$name] = {host: $host, user: $user, path: $path, service: $service}')
+        echo "$config" > "$CONFIG_FILE"
+    else
+        # Formato simple sin jq
+        echo "${name}|${host}|${user}|${path}|${service}" >> "$CONFIG_FILE"
+    fi
+
+    echo -e "${GREEN}✓ Servidor '${name}' guardado${NC}"
+}
+
+# Listar servidores configurados
+list_servers() {
+    if [[ ! -f "$CONFIG_FILE" ]]; then
+        return 1
+    fi
+
+    if command -v jq &> /dev/null; then
+        jq -r '.servers | keys[]' "$CONFIG_FILE" 2>/dev/null
+    else
+        cut -d'|' -f1 "$CONFIG_FILE" | sort -u
+    fi
+}
+
+# Obtener datos de un servidor
+get_server_data() {
+    local name=$1
+
+    if command -v jq &> /dev/null; then
+        jq -r ".servers.\"$name\" | \"\(.host)|\(.user)|\(.path)|\(.service)\"" "$CONFIG_FILE" 2>/dev/null
+    else
+        grep "^${name}|" "$CONFIG_FILE" | head -1 | cut -d'|' -f2-
+    fi
+}
+
+# Menú para seleccionar/gestionar servidores
+manage_servers() {
+    local options="Agregar nuevo servidor"
+    local servers
+    servers=$(list_servers)
+
+    if [[ -n "$servers" ]]; then
+        options="${options}\n${servers}"
+    fi
+
+    local selected
+    selected=$(echo -e "$options" | fzf --prompt="Selecciona servidor → " \
+        --height=40% \
+        --reverse \
+        --border \
+        --header="Gestión de Servidores")
+
+    if [[ -z "$selected" ]]; then
+        return 1
+    fi
+
+    if [[ "$selected" == "Agregar nuevo servidor" ]]; then
+        add_server_interactive
+    else
+        echo "$selected"
+    fi
+}
+
+# Agregar servidor interactivamente
+add_server_interactive() {
+    echo -e "${BLUE}Configurar nuevo servidor:${NC}"
+    echo ""
+
+    read -p "Nombre (ej: produccion, staging): " name
+    read -p "Host/IP (ej: 192.168.1.100 o midominio.com): " host
+    read -p "Usuario SSH (ej: deploy, root): " user
+    read -p "Ruta en servidor (ej: /var/www/miapp): " path
+    read -p "Nombre del servicio systemd (ej: miapp, dejar vacío si no aplica): " service
+
+    if [[ -z "$name" || -z "$host" || -z "$user" || -z "$path" ]]; then
+        echo -e "${RED}Error: Todos los campos son obligatorios excepto servicio${NC}"
+        return 1
+    fi
+
+    # Verificar conexión SSH
+    echo ""
+    echo -e "${YELLOW}Verificando conexión SSH...${NC}"
+    if ! ssh -o ConnectTimeout=5 -o BatchMode=yes "${user}@${host}" exit 2>/dev/null; then
+        echo -e "${RED}✗ No se pudo conectar vía SSH${NC}"
+        echo -e "${YELLOW}Asegúrate de tener configurada la clave SSH${NC}"
+        return 1
+    fi
+
+    echo -e "${GREEN}✓ Conexión SSH exitosa${NC}"
+
+    save_server_config "$name" "$host" "$user" "$path" "$service"
+    echo "$name"
+}
+
+# Deploy a servidor remoto
+deploy_remote() {
+    local server_name=$1
+    local server_data
+    server_data=$(get_server_data "$server_name")
+
+    if [[ -z "$server_data" ]]; then
+        echo -e "${RED}Error: No se encontró configuración para '${server_name}'${NC}"
+        return 1
+    fi
+
+    IFS='|' read -r host user path service <<< "$server_data"
+
+    echo -e "${BLUE}Deploy a servidor:${NC} ${CYAN}${server_name}${NC}"
+    echo -e "  Host: ${host}"
+    echo -e "  Usuario: ${user}"
+    echo -e "  Ruta: ${path}"
+    echo ""
+
+    # Verificar que publish existe
+    if [[ ! -d "$PUBLISH_DIR" ]]; then
+        echo -e "${RED}Error: No existe directorio ${PUBLISH_DIR}. Ejecuta el build primero.${NC}"
+        return 1
+    fi
+
+    # Crear directorio remoto si no existe
+    echo -e "${BLUE}[1/3]${NC} Preparando servidor..."
+    ssh "${user}@${host}" "mkdir -p ${path}"
+
+    # Copiar archivos con rsync
+    echo -e "${BLUE}[2/3]${NC} Copiando archivos..."
+    if rsync -avz --delete \
+        -e "ssh" \
+        --exclude='*.pdb' \
+        --exclude='appsettings.Development.json' \
+        "$PUBLISH_DIR/" "${user}@${host}:${path}/"; then
+        echo -e "  ${GREEN}✓ Archivos copiados${NC}"
+    else
+        echo -e "  ${RED}✗ Error al copiar archivos${NC}"
+        return 1
+    fi
+
+    # Reiniciar servicio si existe
+    echo -e "${BLUE}[3/3]${NC} Reiniciando servicio..."
+    if [[ -n "$service" ]]; then
+        if ssh "${user}@${host}" "sudo systemctl restart ${service} && sudo systemctl is-active ${service}"; then
+            echo -e "  ${GREEN}✓ Servicio '${service}' reiniciado exitosamente${NC}"
+        else
+            echo -e "  ${YELLOW}⚠ No se pudo reiniciar el servicio (¿sin sudo?)${NC}"
+            echo -e "  ${YELLOW}  Comando manual: sudo systemctl restart ${service}${NC}"
+        fi
+    else
+        echo -e "  ${YELLOW}⚠ No hay servicio configurado${NC}"
+        echo -e "  ${YELLOW}  Inicia manualmente con: ./start.sh${NC}"
+    fi
+
+    echo ""
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════${NC}"
+    echo -e "${GREEN}  ¡Deploy completado!${NC}"
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${BLUE}Servidor:${NC} ${server_name} (${host})"
+    echo -e "${BLUE}Ruta:${NC} ${path}"
+    echo ""
+}
+
+# Build del proyecto
+build_project() {
+    # Verificar que existe .csproj
+    local csproj_count
+    csproj_count=$(find . -maxdepth 1 -name "*.csproj" -type f | wc -l)
+
+    if [[ $csproj_count -eq 0 ]]; then
+        echo -e "${RED}Error: No se encontró archivo .csproj${NC}"
+        exit 1
+    fi
+
+    # 1. Limpiar
+    echo -e "${BLUE}[1/5]${NC} Limpiando..."
+    rm -rf "$PUBLISH_DIR"
+    dotnet clean -c $CONFIGURATION --verbosity quiet 2>/dev/null
+
+    # 2. Publicar
+    echo -e "${BLUE}[2/5]${NC} Publicando..."
+    if ! dotnet publish -c $CONFIGURATION -o "$PUBLISH_DIR" --self-contained false; then
+        echo -e "${RED}✗ Error en la publicación${NC}"
+        exit 1
+    fi
+    echo -e "  ${GREEN}✓ Publicación exitosa${NC}"
+
+    # 3. Crear archivos de configuración
+    echo -e "${BLUE}[3/5]${NC} Creando archivos de configuración..."
+
+    cat > "$PUBLISH_DIR/appsettings.Production.json" << 'EOF'
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "DefaultConnection": "${DB_CONNECTION}"
+  }
+}
+EOF
+
+    # Crear script de inicio
+    cat > "$PUBLISH_DIR/start.sh" << 'EOF'
+#!/bin/bash
+# Script de inicio para la aplicación .NET
+
+# Cargar variables desde archivo .env
+if [[ -f .env ]]; then
+    export $(grep -v '^#' .env | xargs)
+fi
+
+# Detectar DLL principal
+DLL=$(ls *.dll 2>/dev/null | grep -v 'ref/' | head -1)
+
+if [[ -z "$DLL" ]]; then
+    echo "Error: No se encontró archivo .dll"
+    exit 1
+fi
+
+# Configurar entorno por defecto
+export ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+export ASPNETCORE_URLS=${ASPNETCORE_URLS:-http://0.0.0.0:5000}
+
+echo "Iniciando: $DLL"
+echo "Environment: $ASPNETCORE_ENVIRONMENT"
+echo "URLs: $ASPNETCORE_URLS"
+
+exec dotnet "$DLL"
+EOF
+
+    chmod +x "$PUBLISH_DIR/start.sh"
+
+    # Crear ejemplo de .env
+    cat > "$PUBLISH_DIR/.env.example" << 'EOF'
+# Configuración de la aplicación
+ASPNETCORE_ENVIRONMENT=Production
+ASPNETCORE_URLS=http://0.0.0.0:5000
+
+# Base de datos
+ConnectionStrings__DefaultConnection=Server=localhost;Database=MiDb;User=sa;Password=MiPasswordSeguro
+
+# Otros secrets (ejemplo)
+Jwt__Secret=TuClaveSecretaMuyLargaYSeguraDeAlMenos32Caracteres
+ApiSettings__BaseUrl=https://api.midominio.com
+EOF
+
+    echo -e "  ${GREEN}✓ Archivos creados${NC}"
+
+    # 4. Crear script de post-deploy para el servidor
+    echo -e "${BLUE}[4/5]${NC} Creando script de post-deploy..."
+    cat > "$PUBLISH_DIR/setup-server.sh" << 'EOF'
+#!/bin/bash
+# Script de configuración inicial en el servidor
+# Ejecutar UNA VEZ en el servidor: ./setup-server.sh
+
+APP_NAME=$(basename "$(pwd)")
+SERVICE_NAME="${APP_NAME// /-}"
+
+# Crear servicio systemd
+sudo tee "/etc/systemd/system/${SERVICE_NAME}.service" > /dev/null << EOFSERVICE
+[Unit]
+Description=${APP_NAME}
+After=network.target
+
+[Service]
+WorkingDirectory=$(pwd)
+ExecStart=$(pwd)/start.sh
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+SyslogIdentifier=${SERVICE_NAME}
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+
+[Install]
+WantedBy=multi-user.target
+EOFSERVICE
+
+echo "Servicio creado: ${SERVICE_NAME}"
+echo "Comandos útiles:"
+echo "  sudo systemctl start ${SERVICE_NAME}"
+echo "  sudo systemctl stop ${SERVICE_NAME}"
+echo "  sudo systemctl restart ${SERVICE_NAME}"
+echo "  sudo systemctl status ${SERVICE_NAME}"
+echo "  sudo journalctl -u ${SERVICE_NAME} -f"
+EOF
+
+    chmod +x "$PUBLISH_DIR/setup-server.sh"
+    echo -e "  ${GREEN}✓ Scripts de servidor creados${NC}"
+
+    # 5. Resumen
+    echo -e "${BLUE}[5/5]${NC} Verificando..."
+    local file_count
+    file_count=$(find "$PUBLISH_DIR" -type f | wc -l)
+    local size
+    size=$(du -sh "$PUBLISH_DIR" | cut -f1)
+    echo -e "  ${GREEN}✓ ${file_count} archivos (${size})${NC}"
+}
+
+# Menú principal
+main_menu() {
+    show_header
+
+    local options="Build local únicamente\nDeploy a servidor remoto\nGestionar servidores\nSalir"
+
+    local selected
+    selected=$(echo -e "$options" | fzf --prompt="¿Qué deseas hacer? → " \
+        --height=40% \
+        --reverse \
+        --border)
+
+    case "$selected" in
+        "Build local únicamente")
+            build_project
+            echo ""
+            echo -e "${BLUE}Archivos en:${NC} $(realpath "$PUBLISH_DIR")"
+            ;;
+        "Deploy a servidor remoto")
+            build_project
+            echo ""
+            local server
+            server=$(manage_servers)
+            if [[ -n "$server" ]]; then
+                deploy_remote "$server"
+            fi
+            ;;
+        "Gestionar servidores")
+            manage_servers
+            ;;
+        "Salir"|"")
+            exit 0
+            ;;
+    esac
+}
+
+# Procesar argumentos
+REMOTE_SERVER=""
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --remote|-r)
+            REMOTE_SERVER="$2"
+            shift 2
+            ;;
+        --help|-h)
+            echo "Uso: ddeploy [entorno] [--remote servidor]"
+            echo ""
+            echo "Opciones:"
+            echo "  --remote, -r servidor    Deploy directo a servidor configurado"
+            echo "  --help, -h               Muestra esta ayuda"
+            echo ""
+            echo "Ejemplos:"
+            echo "  ddeploy                          # Menú interactivo"
+            echo "  ddeploy production --remote prod # Deploy directo a 'prod'"
+            exit 0
+            ;;
+        *)
+            ENVIRONMENT="$1"
+            shift
+            ;;
+    esac
+done
+
+# Ejecución principal
+if [[ -n "$REMOTE_SERVER" ]]; then
+    show_header
+    build_project
+    echo ""
+    deploy_remote "$REMOTE_SERVER"
+else
+    main_menu
+fi

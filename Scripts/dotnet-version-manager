@@ -1,0 +1,201 @@
+#!/bin/bash
+# Dotnet Version Manager - Cambiar versiones de SDK con fzf
+# Uso: dotnet-version-manager (o el alias 'dchange')
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+show_menu() {
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}    Dotnet SDK Version Manager${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo ""
+
+    local current_version
+    current_version=$(dotnet --version 2>/dev/null)
+
+    if [[ -z "$current_version" ]]; then
+        echo -e "${RED}.NET SDK no encontrado${NC}"
+        echo -e "${YELLOW}Instala .NET desde: sudo pacman -S dotnet-sdk${NC}"
+        exit 1
+    fi
+
+    echo -e "${BLUE}Versión actual:${NC} ${GREEN}$current_version${NC}"
+    echo ""
+
+    local options="Usar versión global (global.json)\nVer SDKs instalados\nCrear global.json en carpeta actual\nEliminar global.json de carpeta actual\nInstalar nueva versión SDK\nSalir"
+
+    local selected
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " \
+        --height=40% \
+        --reverse \
+        --border)
+
+    case "$selected" in
+        "Usar versión global (global.json)")
+            use_global_version ;;
+        "Ver SDKs instalados")
+            list_sdks ;;
+        "Crear global.json en carpeta actual")
+            create_globaljson ;;
+        "Eliminar global.json de carpeta actual")
+            remove_globaljson ;;
+        "Instalar nueva versión SDK")
+            install_sdk ;;
+        "Salir"|"")
+            exit 0 ;;
+    esac
+}
+
+use_global_version() {
+    echo ""
+    echo -e "${BLUE}Buscando SDKs instalados...${NC}"
+
+    local sdks
+    sdks=$(dotnet --list-sdks 2>/dev/null | awk '{print $1}')
+
+    if [[ -z "$sdks" ]]; then
+        echo -e "${RED}No se encontraron SDKs instalados${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    local selected
+    selected=$(echo "$sdks" | fzf --prompt="Selecciona SDK > " \
+        --height=40% \
+        --reverse \
+        --preview='echo "Versión: {}"' \
+        --preview-window=right:30%)
+
+    if [[ -n "$selected" ]]; then
+        echo ""
+        echo -e "${YELLOW}Creando global.json con versión $selected...${NC}"
+
+        if dotnet new globaljson --sdk-version "$selected" --force; then
+            echo ""
+            echo -e "${GREEN}✓ global.json creado${NC}"
+            echo -e "${BLUE}Versión activa en esta carpeta:${NC}"
+            dotnet --version
+        else
+            echo -e "${RED}✗ Error al crear global.json${NC}"
+        fi
+    fi
+
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+list_sdks() {
+    echo ""
+    echo -e "${BLUE}SDKs instalados:${NC}"
+    echo ""
+    dotnet --list-sdks
+    echo ""
+    echo -e "${BLUE}Runtimes instalados:${NC}"
+    echo ""
+    dotnet --list-runtimes
+    echo ""
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+create_globaljson() {
+    echo ""
+
+    if [[ -f "global.json" ]]; then
+        echo -e "${YELLOW}Ya existe un global.json en esta carpeta${NC}"
+        cat global.json
+        echo ""
+        read -p "¿Sobrescribir? [s/N] " -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Ss]$ ]]; then
+            show_menu
+            return
+        fi
+    fi
+
+    local current_version
+    current_version=$(dotnet --version)
+
+    echo -e "${BLUE}Usando versión actual:${NC} $current_version"
+
+    if dotnet new globaljson --sdk-version "$current_version" --force; then
+        echo ""
+        echo -e "${GREEN}✓ global.json creado:${NC}"
+        cat global.json
+    else
+        echo -e "${RED}✗ Error al crear global.json${NC}"
+    fi
+
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+remove_globaljson() {
+    echo ""
+
+    if [[ ! -f "global.json" ]]; then
+        echo -e "${YELLOW}No existe global.json en esta carpeta${NC}"
+        echo -e "${BLUE}Versión actual (sin global.json):${NC} $(dotnet --version)"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    echo -e "${YELLOW}global.json encontrado:${NC}"
+    cat global.json
+    echo ""
+    read -p "¿Eliminar? [s/N] " -n 1 -r
+    echo
+
+    if [[ $REPLY =~ ^[Ss]$ ]]; then
+        rm global.json
+        echo -e "${GREEN}✓ global.json eliminado${NC}"
+        echo -e "${BLUE}Ahora se usa el SDK más reciente:${NC} $(dotnet --version)"
+    fi
+
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+install_sdk() {
+    echo ""
+    echo -e "${BLUE}Instalación de SDKs de .NET${NC}"
+    echo ""
+    echo -e "${YELLOW}En Arch Linux, los SDKs se instalan via pacman:${NC}"
+    echo ""
+    echo "  sudo pacman -S dotnet-sdk        # Última versión"
+    echo "  sudo pacman -S dotnet-sdk-8.0    # Versión 8.0"
+    echo "  sudo pacman -S dotnet-sdk-6.0    # Versión 6.0"
+    echo ""
+    echo -e "${BLUE}O usar dotnet-install.sh:${NC}"
+    echo "  curl -sSL https://dot.net/v1/dotnet-install.sh | bash /dev/stdin --channel 8.0"
+    echo ""
+    read -p "¿Abrir documentación? [s/N] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Ss]$ ]]; then
+        xdg-open "https://dotnet.microsoft.com/download/dotnet" 2>/dev/null || \
+        echo "Visita: https://dotnet.microsoft.com/download/dotnet"
+    fi
+
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+# Procesar argumentos
+if [[ "$1" == "list" ]]; then
+    dotnet --list-sdks
+    exit 0
+fi
+
+if [[ "$1" == "current" ]]; then
+    dotnet --version
+    exit 0
+fi
+
+# Mostrar menú
+show_menu

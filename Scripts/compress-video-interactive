@@ -1,0 +1,544 @@
+#!/bin/bash
+# Video Compressor - Script para comprimir videos con fzf
+# Uso: compress-video-interactive
+# Atajo: SUPER + SHIFT + V
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+# Función para encontrar videos en common directories
+find_videos() {
+    local dirs=("$HOME/Vídeos" "$HOME/Videos" "$HOME/Downloads" "$HOME/Movies" "$HOME")
+    local video_extensions=("mp4" "mkv" "avi" "mov" "webm" "flv" "wmv")
+    
+    local files=()
+    for dir in "${dirs[@]}"; do
+        if [[ -d "$dir" ]]; then
+            for ext in "${video_extensions[@]}"; do
+                while IFS= read -r -d '' file; do
+                    files+=("$file")
+                done < <(find "$dir" -maxdepth 3 -type f -iname "*.${ext}" -print0 2>/dev/null | head -100)
+            done
+        fi
+    done
+    
+    # Eliminar duplicados y ordenar
+    printf '%s\n' "${files[@]}" | sort -u
+}
+
+# Menú principal
+show_menu() {
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Compresor de Video${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    
+    options="Seleccionar video desde file picker\nBuscar en carpetas comunes\nDescargar video desde URL\nDescargar solo audio (MP3 128k)\nSalir"
+
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " --height=30%)
+
+    case "$selected" in
+        "Seleccionar video desde file picker") select_video_file ;; 
+        "Buscar en carpetas comunes") search_videos ;; 
+        "Descargar video desde URL") download_video ;; 
+        "Descargar solo audio (MP3 128k)") download_audio ;; 
+        "Salir"|"") exit 0 ;; 
+esac
+}
+
+# Seleccionar video usando file picker (fzf con preview)
+select_video_file() {
+    video=$(fzf --prompt="Selecciona video > " \
+        --height=80% \
+        --reverse \
+        --bind="ctrl-o:execute-silent(xdg-open {})" \
+        --preview="ffprobe -v error -show_entries stream=width,height,duration -of default=noprint_wrappers=1 {} 2>/dev/null | head -5" \
+        --preview-window=right:40%)
+    
+    if [[ -n "$video" ]] && [[ -f "$video" ]]; then
+        compress_video "$video"
+    else
+        echo -e "${YELLOW}Ningún archivo seleccionado${NC}"
+        show_menu
+    fi
+}
+
+# Buscar videos en carpetas comunes
+search_videos() {
+    videos=$(find_videos)
+
+    if [[ -z "$videos" ]]; then
+        echo -e "${RED}No se encontraron videos${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    video=$(echo "$videos" | fzf --prompt="Buscar video > " \
+        --height=80% \
+        --reverse \
+        --preview="ffprobe -v error -show_entries stream=width,height,duration -of default=noprint_wrappers=1 {} 2>/dev/null | head -5" \
+        --preview-window=right:40%)
+
+    if [[ -n "$video" ]]; then
+        compress_video "$video"
+    else
+        show_menu
+    fi
+}
+
+# Descargar solo audio de URL
+download_audio() {
+    echo ""
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Descargar Audio (MP3 128k)${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${YELLOW}Pega la URL del video/audio:${NC}"
+    read -r VIDEO_URL
+
+    if [[ -z "$VIDEO_URL" ]]; then
+        echo -e "${RED}No se ingresó URL${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    DOWNLOAD_DIR="$HOME/Vídeos/Capturas"
+    mkdir -p "$DOWNLOAD_DIR"
+    
+    # Manejo especial para hornyfap.tv (descargar video y extraer audio)
+    if [[ "$VIDEO_URL" == *"hornyfap.tv"* ]]; then
+        echo ""
+        echo -e "${BLUE}Detectado sitio hornyfap.tv${NC}"
+        echo -e "${BLUE}Descargando video y extrayendo audio...${NC}"
+        echo ""
+        
+        # Descargar el video primero
+        local TEMP_VIDEO="$DOWNLOAD_DIR/temp_hornyfap_video_$$.mp4"
+        
+        # Usar la función download_hornyfap pero capturar el archivo
+        local VIDEO_ID=$(echo "$VIDEO_URL" | grep -oP '(?<=/embed/|/video/)[0-9]+' | head -1)
+        local MAIN_URL="https://hornyfap.tv/video/$VIDEO_ID/video/"
+        local VIDEO_DIRECT_URL=$(curl -s "$MAIN_URL" 2>/dev/null | grep -oE "https://hornyfap\.tv/get_file/[0-9]+/[^\"'\s]+\.mp4/" | head -1)
+        
+        if [[ -z "$VIDEO_DIRECT_URL" ]]; then
+            VIDEO_DIRECT_URL=$(curl -s "$VIDEO_URL" 2>/dev/null | grep -oE "https://hornyfap\.tv/get_file/[0-9]+/[^\"'\s]+\.mp4/" | head -1)
+        fi
+        
+        if [[ -z "$VIDEO_DIRECT_URL" ]]; then
+            echo -e "${RED}Error: No se pudo extraer el video${NC}"
+            read -p "Presiona Enter para continuar..."
+            show_menu
+            return
+        fi
+        
+        # Descargar video temporal
+        echo -e "${YELLOW}Descargando video temporal...${NC}"
+        curl -L --progress-bar "$VIDEO_DIRECT_URL" -o "$TEMP_VIDEO"
+        
+        if [[ $? -ne 0 ]] || [[ ! -f "$TEMP_VIDEO" ]] || [[ ! -s "$TEMP_VIDEO" ]]; then
+            echo -e "${RED}Error al descargar el video${NC}"
+            rm -f "$TEMP_VIDEO"
+            read -p "Presiona Enter para continuar..."
+            show_menu
+            return
+        fi
+        
+        # Extraer audio con ffmpeg
+        local OUTPUT_AUDIO="$DOWNLOAD_DIR/hornyfap_${VIDEO_ID}.mp3"
+        echo ""
+        echo -e "${BLUE}Extrayendo audio (MP3 128k)...${NC}"
+        
+        ffmpeg -i "$TEMP_VIDEO" \
+            -vn \
+            -ar 44100 \
+            -ac 2 \
+            -b:a 128k \
+            -y \
+            "$OUTPUT_AUDIO" 2>&1 | tail -10
+        
+        local FFMPEG_STATUS=${PIPESTATUS[0]}
+        
+        # Eliminar video temporal
+        rm -f "$TEMP_VIDEO"
+        
+        if [[ $FFMPEG_STATUS -eq 0 ]] && [[ -f "$OUTPUT_AUDIO" ]] && [[ -s "$OUTPUT_AUDIO" ]]; then
+            echo ""
+            echo -e "${GREEN}✓ Audio extraído exitosamente${NC}"
+            echo -e "Archivo: ${YELLOW}$(basename "$OUTPUT_AUDIO")${NC}"
+            echo -e "Ubicación: ${YELLOW}$OUTPUT_AUDIO${NC}"
+            notify-send "Audio extraído" "MP3 guardado en ~/Vídeos/Capturas"
+        else
+            echo -e "${RED}Error al extraer el audio${NC}"
+        fi
+        
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    if ! command -v yt-dlp &> /dev/null; then
+        echo -e "${RED}Error: yt-dlp no está instalado${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    echo ""
+    echo -e "${BLUE}Descargando audio en MP3 128kbps...${NC}"
+    echo ""
+
+    yt-dlp -P "$DOWNLOAD_DIR" \
+        -f "bestaudio/best" \
+        --extract-audio \
+        --audio-format mp3 \
+        --audio-quality 128K \
+        --embed-thumbnail \
+        --add-metadata \
+        --newline \
+        --progress \
+        -o "%(title)s.%(ext)s" \
+        "$VIDEO_URL" 2>&1
+
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ Audio descargado exitosamente${NC}"
+        echo -e "Ubicación: ${YELLOW}$DOWNLOAD_DIR${NC}"
+        notify-send "Audio descargado" "MP3 guardado en ~/Vídeos/Capturas"
+    else
+        echo ""
+        echo -e "${RED}Error al descargar el audio${NC}"
+        echo -e "${YELLOW}Verifica que la URL sea válida${NC}"
+    fi
+
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+# Descargar video de hornyfap.tv (manejo especializado)
+download_hornyfap() {
+    local VIDEO_URL="$1"
+    
+    echo ""
+    echo -e "${BLUE}Detectado sitio hornyfap.tv${NC}"
+    echo -e "${BLUE}Extrayendo URL del video...${NC}"
+    echo ""
+    
+    # Obtener el ID del video de la URL
+    local VIDEO_ID=$(echo "$VIDEO_URL" | grep -oP '(?<=/embed/|/video/)[0-9]+' | head -1)
+    
+    if [[ -z "$VIDEO_ID" ]]; then
+        echo -e "${RED}No se pudo extraer el ID del video${NC}"
+        return 1
+    fi
+    
+    # Construir URL de la página principal
+    local MAIN_URL="https://hornyfap.tv/video/$VIDEO_ID/video/"
+    
+    # Extraer URL del video
+    local VIDEO_DIRECT_URL=$(curl -s "$MAIN_URL" 2>/dev/null | grep -oE "https://hornyfap\.tv/get_file/[0-9]+/[^\"'\s]+\.mp4/" | head -1)
+    
+    if [[ -z "$VIDEO_DIRECT_URL" ]]; then
+        # Intentar con la URL embed
+        VIDEO_DIRECT_URL=$(curl -s "$VIDEO_URL" 2>/dev/null | grep -oE "https://hornyfap\.tv/get_file/[0-9]+/[^\"'\s]+\.mp4/" | head -1)
+    fi
+    
+    if [[ -z "$VIDEO_DIRECT_URL" ]]; then
+        echo -e "${RED}No se pudo encontrar el URL directo del video${NC}"
+        echo -e "${YELLOW}Intentando con método alternativo...${NC}"
+        
+        # Método alternativo: usar curl para descargar la página y parsear
+        VIDEO_DIRECT_URL=$(curl -s -L "$VIDEO_URL" 2>/dev/null | grep -oE "get_file/[0-9]+/[a-f0-9]+/[0-9]+/[0-9]+/[0-9]+\.mp4" | head -1)
+        if [[ -n "$VIDEO_DIRECT_URL" ]]; then
+            VIDEO_DIRECT_URL="https://hornyfap.tv/${VIDEO_DIRECT_URL}"
+        fi
+    fi
+    
+    if [[ -z "$VIDEO_DIRECT_URL" ]]; then
+        echo -e "${RED}Error: No se pudo extraer el video${NC}"
+        return 1
+    fi
+    
+    echo -e "${GREEN}URL del video encontrado${NC}"
+    
+    # Descargar el video
+    local OUTPUT_FILE="$DOWNLOAD_DIR/hornyfap_${VIDEO_ID}.mp4"
+    
+    echo ""
+    echo -e "${BLUE}Descargando video...${NC}"
+    echo ""
+    
+    curl -L --progress-bar "$VIDEO_DIRECT_URL" -o "$OUTPUT_FILE"
+    
+    if [[ $? -eq 0 ]] && [[ -f "$OUTPUT_FILE" ]] && [[ -s "$OUTPUT_FILE" ]]; then
+        echo ""
+        echo -e "${GREEN}✓ Video descargado exitosamente${NC}"
+        echo -e "Archivo: ${YELLOW}$(basename "$OUTPUT_FILE")${NC}"
+        echo -e "Ubicación: ${YELLOW}$OUTPUT_FILE${NC}"
+        
+        # Preguntar si quiere comprimir
+        echo ""
+        echo -e "${YELLOW}¿Deseas comprimir el video descargado? [s/N]${NC}"
+        read -n 1 -r
+        echo
+        
+        if [[ $REPLY =~ ^[Ss]$ ]]; then
+            compress_video "$OUTPUT_FILE"
+        else
+            echo -e "${GREEN}Video guardado en: $OUTPUT_FILE${NC}"
+            notify-send "Descarga completada" "Video guardado en ~/Vídeos/Capturas"
+            read -p "Presiona Enter para continuar..."
+            show_menu
+        fi
+        
+        return 0
+    else
+        echo -e "${RED}Error al descargar el video${NC}"
+        rm -f "$OUTPUT_FILE"
+        return 1
+    fi
+}
+
+# Descargar video de URL usando yt-dlp
+download_video() {
+    echo ""
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Descargar Video de URL${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${YELLOW}Soportado: YouTube, Instagram, Facebook, TikTok, Twitter/X, hornyfap.tv, y más...${NC}"
+    echo ""
+    echo -e "${YELLOW}Pega la URL del video:${NC}"
+    read -r VIDEO_URL
+
+    if [[ -z "$VIDEO_URL" ]]; then
+        echo -e "${RED}No se ingresó URL${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    # Directorio de descarga
+    DOWNLOAD_DIR="$HOME/Vídeos/Capturas"
+    mkdir -p "$DOWNLOAD_DIR"
+    
+    # Verificar si es hornyfap.tv (requiere manejo especial)
+    if [[ "$VIDEO_URL" == *"hornyfap.tv"* ]]; then
+        download_hornyfap "$VIDEO_URL"
+        return
+    fi
+    
+    # Verificar que yt-dlp esté instalado
+    if ! command -v yt-dlp &> /dev/null; then
+        echo -e "${RED}Error: yt-dlp no está instalado${NC}"
+        echo -e "${YELLOW}Instálalo con: yay -S yt-dlp o pip install yt-dlp${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+
+    echo ""
+    echo -e "${BLUE}Descargando video...${NC}"
+    echo ""
+
+    # Descargar el video con yt-dlp usando el título como nombre
+    yt-dlp -P "$DOWNLOAD_DIR" \
+        -f "best[ext=mp4]/best" \
+        --merge-output-format mp4 \
+        --newline \
+        --progress \
+        -o "%(title)s.%(ext)s" \
+        "$VIDEO_URL" 2>&1
+
+    local YTDLP_STATUS=$?
+
+    if [[ $YTDLP_STATUS -eq 0 ]]; then
+        # Encontrar el archivo descargado más reciente
+        local downloaded_file=$(find "$DOWNLOAD_DIR" -type f \( -name "*.mp4" -o -name "*.mkv" -o -name "*.webm" \) -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)
+
+        # Si no funciona con find, intentar con ls
+        if [[ -z "$downloaded_file" ]]; then
+            downloaded_file=$(ls -t "$DOWNLOAD_DIR"/*.mp4 "$DOWNLOAD_DIR"/*.mkv "$DOWNLOAD_DIR"/*.webm 2>/dev/null | head -1)
+        fi
+
+        if [[ -n "$downloaded_file" ]] && [[ -f "$downloaded_file" ]]; then
+            echo ""
+            echo -e "${GREEN}✓ Video descargado exitosamente${NC}"
+            echo -e "Archivo: ${YELLOW}$(basename "$downloaded_file")${NC}"
+            echo -e "Ubicación: ${YELLOW}$downloaded_file${NC}"
+            echo ""
+
+            # Preguntar PRIMERO si quiere comprimir el video
+            echo -e "${YELLOW}¿Deseas comprimir el video descargado? [s/N]${NC}"
+            read -n 1 -r
+            echo
+
+            if [[ $REPLY =~ ^[Ss]$ ]]; then
+                # Si comprime, usar el flujo de compresión (que ya maneja el nombre de salida)
+                compress_video "$downloaded_file"
+            else
+                # Si NO comprime, preguntar si quiere cambiar el nombre final
+                echo ""
+                echo -e "${YELLOW}¿Deseas cambiar el nombre del archivo? [s/N]${NC}"
+                read -n 1 -r RENAME_REPLY
+                echo
+
+                if [[ $RENAME_REPLY =~ ^[Ss]$ ]]; then
+                    echo -e "${YELLOW}Nuevo nombre (sin extensión):${NC}"
+                    read -r NEW_FILENAME
+                    if [[ -n "$NEW_FILENAME" ]]; then
+                        local NEW_PATH="$DOWNLOAD_DIR/${NEW_FILENAME}.mp4"
+                        mv "$downloaded_file" "$NEW_PATH" 2>/dev/null
+                        if [[ $? -eq 0 ]]; then
+                            downloaded_file="$NEW_PATH"
+                            echo -e "${GREEN}✓ Archivo renombrado a: $(basename "$downloaded_file")${NC}"
+                        else
+                            echo -e "${RED}Error al renombrar${NC}"
+                        fi
+                    fi
+                fi
+
+                echo -e "${GREEN}Video guardado en: $downloaded_file${NC}"
+                notify-send "Descarga completada" "$(basename "$downloaded_file") guardado"
+                read -p "Presiona Enter para continuar..."
+                show_menu
+            fi
+        else
+            echo -e "${GREEN}✓ Descarga completada${NC}"
+            notify-send "Descarga completada" "Video guardado en ~/Vídeos/Capturas"
+            read -p "Presiona Enter para continuar..."
+            show_menu
+        fi
+    else
+        echo ""
+        echo -e "${RED}Error al descargar el video${NC}"
+        echo -e "${YELLOW}Verifica que la URL sea válida y que el video exista${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+    fi
+}
+
+# Comprimir video
+compress_video() {
+    FILE_PATH="$1"
+    
+    # Verificar que es un video
+    MIME=$(file --mime-type -b "$FILE_PATH" 2>/dev/null)
+    if [[ ! "$MIME" =~ ^video/ ]]; then
+        echo -e "${RED}El archivo no es un video válido${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    # Mostrar info del video
+    echo ""
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Video Seleccionado${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    
+    ffprobe -v error -show_entries stream=width,height,Duration,bit_rate -of default=noprint_wrappers=1 "$FILE_PATH" 2>/dev/null
+    ORIGINAL_SIZE=$(du -h "$FILE_PATH" | cut -f1)
+    echo -e "Tamaño: ${YELLOW}$ORIGINAL_SIZE${NC}"
+    echo ""
+    
+    # Seleccionar calidad
+    CALIDAD=$(echo -e "Ligera (CRF 20) - Alta calidad, ~30% menos\nMedia (CRF 23) - Buena calidad, ~50% menos (Recomendado)\nAlta (CRF 28) - Calidad media, ~70% menos" | fzf --prompt="Calidad > " --height=30% --reverse)
+    
+    case "$CALIDAD" in
+        "Ligera"*)  CRF=20 ;;
+        "Media"*)   CRF=23 ;;
+        "Alta"*)    CRF=28 ;;
+        *)          show_menu; return ;;
+    esac
+    
+    # Seleccionar velocidad
+    VELOCIDAD=$(echo -e "Rápido (fast) - Menos compresión\nMedio (medium) - Balance\nLento (slow) - Máxima compresión" | fzf --prompt="Velocidad > " --height=30% --reverse)
+    
+    case "$VELOCIDAD" in
+        "Rápido"*) PRESET="fast" ;;
+        "Medio"*)  PRESET="medium" ;;
+        "Lento"*)  PRESET="slow" ;;
+        *)         show_menu; return ;;
+    esac
+    
+    # Generar nombre por defecto
+    DIRNAME=$(dirname "$FILE_PATH")
+    BASENAME=$(basename "$FILE_PATH")
+    NAME_WITHOUT_EXT="${BASENAME%.*}"
+    
+    echo ""
+    echo -e "${YELLOW}Nombre del archivo de salida:${NC}"
+    echo -e "${YELLOW}Enter para '${NAME_WITHOUT_EXT}_compressed':${NC}"
+    read -r NEW_NAME
+    
+    if [[ -z "$NEW_NAME" ]]; then
+        OUTPUT="$DIRNAME/${NAME_WITHOUT_EXT}_compressed.mp4"
+    else
+        # Asegurar extensión .mp4
+        if [[ "$NEW_NAME" != *.mp4 ]]; then
+            NEW_NAME="${NEW_NAME}.mp4"
+        fi
+        OUTPUT="$DIRNAME/$NEW_NAME"
+    fi
+    
+    # Verificar si existe el archivo de salida
+    if [[ -f "$OUTPUT" ]]; then
+        echo -e "${YELLOW}El archivo '$OUTPUT' ya existe.${NC}"
+        echo -e "${YELLOW}¿Sobrescribir? [s/N]${NC}"
+        read -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Ss]$ ]]; then
+            echo -e "${YELLOW}Cancelado${NC}"
+            show_menu
+            return
+        fi
+    fi
+    
+    # Mostrar resumen
+    echo ""
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Iniciando Compresión${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "Archivo: ${YELLOW}$(basename "$FILE_PATH")${NC}"
+    echo -e "Calidad: ${YELLOW}CRF $CRF${NC}"
+    echo -e "Velocidad: ${YELLOW}$PRESET${NC}"
+    echo -e "Salida: ${YELLOW}$OUTPUT${NC}"
+    echo ""
+    echo -e "${YELLOW}Procesando...${NC}"
+    echo ""
+    
+    # Comprimir con ffmpeg
+    ffmpeg -i "$FILE_PATH" \
+        -c:v libx264 \
+        -crf "$CRF" \
+        -preset "$PRESET" \
+        -c:a copy \
+        -y \
+        "$OUTPUT" 2>&1 | grep -E "^frame|^size|time=|Duration"
+    
+    if [[ ${PIPESTATUS[0]} -eq 0 ]]; then
+        NEW_SIZE=$(du -h "$OUTPUT" | cut -f1)
+        echo ""
+        echo -e "${GREEN}══════════════════════════════════════${NC}"
+        echo -e "${GREEN}       Compresión Completada${NC}"
+        echo -e "${GREEN}══════════════════════════════════════${NC}"
+        echo -e "Original: ${YELLOW}$ORIGINAL_SIZE${NC}"
+        echo -e "Comprimido: ${GREEN}$NEW_SIZE${NC}"
+        echo -e "Archivo: ${GREEN}$OUTPUT${NC}"
+        notify-send "Video comprimido" "De $ORIGINAL_SIZE a $NEW_SIZE"
+    else
+        echo -e "${RED}Error al comprimir${NC}"
+        rm -f "$OUTPUT"
+    fi
+    
+    echo ""
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+# Iniciar
+show_menu

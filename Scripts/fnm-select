@@ -1,0 +1,112 @@
+#!/bin/bash
+
+# Modern fnm (Node.js) version selector using wofi
+# Optimized for Arch Linux + Hyprland environment
+
+# Function to send notification
+notify() {
+    notify-send "FNM Manager" "$1" --icon=nodejs
+}
+
+# Check if fnm is installed
+if ! command -v fnm &> /dev/null; then
+    notify "❌ FNM no está instalado"
+    exit 1
+fi
+
+# Initialize fnm for this session
+eval "$(fnm env --use-on-cd)"
+
+# Get installed Node.js versions
+node_versions=$(fnm list | grep -v "system" | sed 's/^[* ] *//' | grep -E "^v[0-9]")
+
+# Check if any versions are installed
+if [ -z "$node_versions" ]; then
+    notify "⚠️ No hay versiones de Node.js instaladas"
+    
+    # Ask if user wants to install a version
+    if echo -e "Sí\nNo" | wofi --dmenu --prompt="¿Instalar Node.js?" | grep -q "Sí"; then
+        # Common Node.js versions to install
+        version=$(echo -e "22\n20\n18\nlts\nlatest" | wofi --dmenu --prompt="Selecciona versión:")
+        if [ -n "$version" ]; then
+            notify "📦 Instalando Node.js $version..."
+            kitty --title="Node.js Install" -e bash -c "fnm install $version && fnm use $version && echo 'Instalación completada. Presiona Enter para continuar...' && read"
+            notify "✅ Node.js $version instalado y configurado"
+        fi
+    fi
+    exit 0
+fi
+
+# Get current active version
+current_version=$(fnm current 2>/dev/null || echo "none")
+
+# Format versions for wofi with current indicator
+formatted_versions=""
+while IFS= read -r version; do
+    clean_version=$(echo "$version" | tr -d '*' | xargs)
+    if [ "$clean_version" = "$current_version" ] || [[ "$version" == *"*"* ]]; then
+        formatted_versions+="🔥 $clean_version (actual)\n"
+    else
+        formatted_versions+="⚡ $clean_version\n"
+    fi
+done <<< "$node_versions"
+
+# Add options to install new versions
+formatted_versions+="\n📦 Instalar nueva versión\n"
+formatted_versions+="🔄 Actualizar a LTS\n"
+formatted_versions+="🚀 Instalar latest\n"
+
+# Use wofi to select Node.js version
+selected=$(echo -e "$formatted_versions" | wofi --dmenu --prompt="Node.js Version:" --lines=12)
+
+if [ -n "$selected" ]; then
+    case "$selected" in
+        "📦 Instalar nueva versión")
+            version=$(echo -e "22.0.0\n20.15.0\n18.20.0\n16.20.0" | wofi --dmenu --prompt="Versión a instalar:")
+            if [ -n "$version" ]; then
+                notify "📦 Instalando Node.js $version..."
+                fnm install "$version"
+                fnm use "$version"
+                notify "✅ Node.js $version instalado y activo"
+            fi
+            ;;
+        "🔄 Actualizar a LTS")
+            notify "📦 Instalando Node.js LTS..."
+            fnm install --lts
+            fnm use lts-latest
+            new_version=$(fnm current)
+            notify "✅ Node.js LTS $new_version activo"
+            ;;
+        "🚀 Instalar latest")
+            notify "📦 Instalando Node.js latest..."
+            fnm install latest
+            fnm use latest
+            new_version=$(fnm current)
+            notify "✅ Node.js latest $new_version activo"
+            ;;
+        *)
+            # Extract version number from selection
+            version=$(echo "$selected" | sed 's/^[🔥⚡] //' | sed 's/ (actual)$//')
+            
+            if [ "$version" != "$current_version" ]; then
+                # Use selected version
+                fnm use "$version"
+                
+                # Verify change was successful
+                new_version=$(fnm current 2>/dev/null)
+                if [ "$new_version" = "$version" ]; then
+                    notify "✅ Node.js cambiado a $version"
+                    
+                    # Show Node.js and npm info
+                    node_info=$(node --version 2>/dev/null)
+                    npm_info=$(npm --version 2>/dev/null)
+                    notify "📋 Node: $node_info | NPM: $npm_info"
+                else
+                    notify "❌ Error al cambiar a Node.js $version"
+                fi
+            else
+                notify "ℹ️ Node.js $version ya está activo"
+            fi
+            ;;
+    esac
+fi

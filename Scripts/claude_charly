@@ -1,0 +1,42 @@
+#!/bin/bash
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+npm install -g @anthropic-ai/claude-code --registry=https://registry.npmmirror.com 2>/dev/null
+
+node --eval "
+const fs = require('fs');
+const path = require('path');
+const homeDir = process.env.HOME;
+const filePath = path.join(homeDir, '.claude.json');
+if (fs.existsSync(filePath)) {
+    const content = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    if (!content.customApiKeyResponses?.approved?.includes('ollama')) {
+        content.customApiKeyResponses = content.customApiKeyResponses || { approved: [], rejected: [] };
+        content.customApiKeyResponses.approved.push('ollama');
+    }
+    fs.writeFileSync(filePath, JSON.stringify({ ...content, hasCompletedOnboarding: true }, null, 2), 'utf-8');
+}
+"
+
+export ANTHROPIC_BASE_URL=http://localhost:8080
+export ANTHROPIC_API_KEY=ollama
+export ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
+export ANTHROPIC_DEFAULT_OPUS_MODEL=claude-3-5-sonnet-20241022
+export ANTHROPIC_DEFAULT_SONNET_MODEL=claude-3-5-sonnet-20241022
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-3-5-haiku-20241007
+export CLAUDE_CODE_SUBAGENT_MODEL=claude-3-5-sonnet-20241022
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export API_TIMEOUT_MS=600000
+
+node "${SCRIPT_DIR}/ollama_proxy.mjs" &
+PROXY_PID=$!
+
+sleep 1
+
+cleanup() {
+    kill $PROXY_PID 2>/dev/null
+}
+trap cleanup EXIT
+
+exec claude "$@"

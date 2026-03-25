@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# Instalar claude-code desde el registro mirror
+npm install -g @anthropic-ai/claude-code --registry=https://registry.npmmirror.com
+
+# Configurar el archivo .claude.json para completar el onboarding
+node --eval "
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const homeDir = os.homedir();
+    const filePath = path.join(homeDir, '.claude.json');
+    if (fs.existsSync(filePath)) {
+        const content = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        fs.writeFileSync(filePath, JSON.stringify({ ...content, hasCompletedOnboarding: true }, null, 2), 'utf-8');
+    } else {
+        fs.writeFileSync(filePath, JSON.stringify({ hasCompletedOnboarding: true }), 'utf-8');
+    }
+"
+
+# Exportar variables de entorno para claude-code
+export ANTHROPIC_BASE_URL=https://api.kimi.com/coding/
+export ANTHROPIC_API_KEY=sk-kimi-QAAPj5xkPt7OkGXr9fUfQYoskrIqXkAzl0oniTVoWqeaQbTucRvdABJhBbdXz1xC
+export ANTHROPIC_MODEL=kimi-k2.5
+export ANTHROPIC_DEFAULT_OPUS_MODEL=kimi-k2.5
+export ANTHROPIC_DEFAULT_SONNET_MODEL=kimi-k2.5
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=kimi-k2.5
+export CLAUDE_CODE_SUBAGENT_MODEL=kimi-k2.5
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export API_TIMEOUT_MS=600000
+
+# Ejecutar claude-code
+exec claude "$@"

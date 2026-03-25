@@ -1,0 +1,305 @@
+#!/bin/bash
+
+DOCKER_COMPOSE_FILE="$HOME/Docker/db/docker-compose.yml"
+DOCKER_DIR="$HOME/Docker/db"
+COMPOSE="docker-compose -f $DOCKER_COMPOSE_FILE"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+check_compose_file() {
+    if [[ ! -f "$DOCKER_COMPOSE_FILE" ]]; then
+        echo -e "${RED}Error: No se encontró $DOCKER_COMPOSE_FILE${NC}"
+        exit 1
+    fi
+}
+
+get_status() {
+    $COMPOSE ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null
+}
+
+is_running() {
+    $COMPOSE ps -q 2>/dev/null | grep -q .
+}
+
+is_service_running() {
+    $COMPOSE ps -q "$1" 2>/dev/null | grep -q .
+}
+
+show_menu() {
+    clear
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       DB Manager - Docker${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo ""
+    
+    if is_running; then
+        echo -e "${GREEN}Estado: Contenedores activos${NC}"
+        echo ""
+        get_status
+    else
+        echo -e "${YELLOW}Estado: Contenedores detenidos${NC}"
+    fi
+    
+    echo ""
+    echo -e "${BLUE}──────────────────────────────────────${NC}"
+    echo ""
+    
+    options="Iniciar todo (PostgreSQL + Portainer)\n"
+    options+="Iniciar MySQL\n"
+    options+="Iniciar Oracle\n"
+    options+="Iniciar MSSQL\n"
+    options+="Iniciar TODAS las bases\n"
+    options+="──────────────────────\n"
+    
+    if is_service_running postgres; then
+        options+="Detener PostgreSQL\n"
+    fi
+    if is_service_running mysql; then
+        options+="Detener MySQL\n"
+    fi
+    if is_service_running oracle; then
+        options+="Detener Oracle\n"
+    fi
+    if is_service_running mssql; then
+        options+="Detener MSSQL\n"
+    fi
+    if is_running; then
+        options+="Detener TODO\n"
+        options+="Reiniciar todo\n"
+        options+="Ver logs\n"
+        options+="Conectar a PostgreSQL\n"
+        options+="Conectar a MySQL\n"
+        options+="Abrir Portainer\n"
+    fi
+    options+="Salir"
+    
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " --height=60% --reverse --border)
+    
+    case "$selected" in
+        "Iniciar todo (PostgreSQL + Portainer)")
+            do_start_default ;;
+        "Iniciar MySQL")
+            do_start_mysql ;;
+        "Iniciar Oracle")
+            do_start_oracle ;;
+        "Iniciar MSSQL")
+            do_start_mssql ;;
+        "Iniciar TODAS las bases")
+            do_start_all ;;
+        "Detener PostgreSQL")
+            do_stop_service postgres ;;
+        "Detener MySQL")
+            do_stop_service mysql ;;
+        "Detener Oracle")
+            do_stop_service oracle ;;
+        "Detener MSSQL")
+            do_stop_service mssql ;;
+        "Detener TODO")
+            do_stop_all ;;
+        "Reiniciar todo")
+            do_restart ;;
+        "Ver logs")
+            do_logs ;;
+        "Conectar a PostgreSQL")
+            do_connect_postgres ;;
+        "Conectar a MySQL")
+            do_connect_mysql ;;
+        "Abrir Portainer")
+            do_open_portainer ;;
+        "Salir"|"")
+            exit 0 ;;
+    esac
+}
+
+do_start_default() {
+    echo -e "${YELLOW}Iniciando PostgreSQL 16 y Portainer...${NC}"
+    $COMPOSE up -d
+    
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ Contenedores iniciados${NC}"
+        echo ""
+        echo -e "${CYAN}Servicios disponibles:${NC}"
+        echo -e "  PostgreSQL: ${GREEN}localhost:5432${NC} (postgres/postgres)"
+        echo -e "  Portainer:  ${GREEN}http://localhost:9000${NC}"
+    else
+        echo -e "${RED}✗ Error al iniciar${NC}"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_start_mysql() {
+    echo -e "${YELLOW}Iniciando MySQL 8.0.30...${NC}"
+    $COMPOSE --profile mysql up -d
+    
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ MySQL iniciado${NC}"
+        echo -e "  MySQL: ${GREEN}localhost:3306${NC} (root/root)"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_start_oracle() {
+    echo -e "${YELLOW}Iniciando Oracle Database...${NC}"
+    $COMPOSE --profile oracle up -d
+    
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ Oracle iniciado${NC}"
+        echo -e "  Oracle: ${GREEN}localhost:1521${NC} (system/oracle)"
+        echo -e "  ${YELLOW}Nota: Tarda ~2 minutos en estar listo${NC}"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_start_mssql() {
+    echo -e "${YELLOW}Iniciando MSSQL Server 2022...${NC}"
+    $COMPOSE --profile mssql up -d
+    
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ MSSQL iniciado${NC}"
+        echo -e "  MSSQL: ${GREEN}localhost:1433${NC} (sa/YourStrong@Passw0rd)"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_start_all() {
+    echo -e "${YELLOW}Iniciando TODAS las bases de datos...${NC}"
+    $COMPOSE --profile mysql --profile oracle --profile mssql --profile all up -d
+    
+    if [[ $? -eq 0 ]]; then
+        echo ""
+        echo -e "${GREEN}✓ Todas las bases iniciadas:${NC}"
+        echo -e "  PostgreSQL: localhost:5432"
+        echo -e "  MySQL:      localhost:3306"
+        echo -e "  Oracle:     localhost:1521"
+        echo -e "  MSSQL:      localhost:1433"
+        echo -e "  Portainer:  http://localhost:9000"
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_stop_service() {
+    local service=$1
+    echo -e "${YELLOW}Deteniendo $service...${NC}"
+    $COMPOSE stop "$service"
+    [[ $? -eq 0 ]] && echo -e "${GREEN}✓ $service detenido${NC}"
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_stop_all() {
+    echo -e "${YELLOW}Deteniendo todos los contenedores...${NC}"
+    $COMPOSE --profile mysql --profile oracle --profile mssql --profile all down
+    [[ $? -eq 0 ]] && echo -e "${GREEN}✓ Todos los contenedores detenidos${NC}"
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_restart() {
+    echo -e "${YELLOW}Reiniciando contenedores...${NC}"
+    $COMPOSE restart
+    [[ $? -eq 0 ]] && echo -e "${GREEN}✓ Contenedores reiniciados${NC}"
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_logs() {
+    services="postgres\nmysql\noracle\nmssql\nportainer\nTodos"
+    selected=$(echo -e "$services" | fzf --prompt="Ver logs de > " --height=40% --reverse)
+    
+    case "$selected" in
+        "Todos")
+            $COMPOSE logs -f --tail=100
+            ;;
+        "postgres"|"mysql"|"oracle"|"mssql"|"portainer")
+            $COMPOSE logs -f --tail=100 "$selected"
+            ;;
+        "")
+            show_menu
+            return
+            ;;
+    esac
+    
+    show_menu
+}
+
+do_connect_postgres() {
+    echo -e "${YELLOW}Conectando a PostgreSQL...${NC}"
+    docker exec -it db-postgres16 psql -U postgres
+    show_menu
+}
+
+do_connect_mysql() {
+    echo -e "${YELLOW}Conectando a MySQL...${NC}"
+    docker exec -it db-mysql8 mysql -u root -p
+    show_menu
+}
+
+do_open_portainer() {
+    echo -e "${YELLOW}Abriendo Portainer...${NC}"
+    xdg-open "http://localhost:9000" 2>/dev/null || firefox "http://localhost:9000" 2>/dev/null
+    show_menu
+}
+
+if ! command -v docker &> /dev/null; then
+    echo -e "${RED}Docker no está instalado${NC}"
+    exit 1
+fi
+
+check_compose_file
+
+case "$1" in
+    start|up)
+        do_start_default
+        ;;
+    stop|down)
+        do_stop_all
+        ;;
+    mysql)
+        do_start_mysql
+        ;;
+    oracle)
+        do_start_oracle
+        ;;
+    mssql)
+        do_start_mssql
+        ;;
+    all)
+        do_start_all
+        ;;
+    restart)
+        do_restart
+        ;;
+    status)
+        if is_running; then
+            echo -e "${GREEN}Estado: Activo${NC}"
+            get_status
+        else
+            echo -e "${YELLOW}Estado: Detenido${NC}"
+        fi
+        ;;
+    logs)
+        $COMPOSE logs -f --tail=100
+        ;;
+    *)
+        show_menu
+        ;;
+esac

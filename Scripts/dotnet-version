@@ -1,0 +1,402 @@
+#!/usr/bin/env zsh
+# dotnet-version: Selector de versiones .NET SDK similar a pyenv con GUI
+# Uso: dotnet-version [accion]
+#   sin args: muestra selector GUI
+#   --current: muestra version activa en el directorio
+#   --unset: elimina global.json del directorio actual
+#   --install: muestra GUI para instalar nuevas versiones
+
+set -e
+
+# Colores para terminal
+readonly CYAN='\033[0;36m'
+readonly GREEN='\033[0;32m'
+readonly YELLOW='\033[1;33m'
+readonly RED='\033[0;31m'
+readonly BLUE='\033[0;34m'
+readonly PURPLE='\033[0;35m'
+readonly NC='\033[0m' # No Color
+
+# Canales de .NET con su tipo y descripción
+declare -A DOTNET_CHANNELS=(
+    ["10.0-preview"]="Preview|Versión en desarrollo (preview)"
+    ["10.0"]="Preview|.NET 10 (cuando se libere)"
+    ["9.0"]="STS|Standard Term Support (hasta mayo 2026)"
+    ["8.0"]="LTS|Long Term Support (hasta noviembre 2026)"
+    ["7.0"]="EOL|End of Life (soporte finalizado mayo 2024)"
+    ["6.0"]="LTS|Long Term Support (hasta noviembre 2024)"
+    ["5.0"]="EOL|End of Life (soporte finalizado mayo 2022)"
+    ["3.1"]="EOL|LTS - End of Life (soporte finalizado diciembre 2022)"
+    ["3.0"]="EOL|End of Life (soporte finalizado marzo 2020)"
+    ["2.2"]="EOL|End of Life (soporte finalizado diciembre 2019)"
+    ["2.1"]="EOL|LTS - End of Life (soporte finalizado agosto 2021)"
+    ["2.0"]="EOL|End of Life (soporte finalizado octubre 2018)"
+    ["1.1"]="EOL|End of Life (soporte finalizado junio 2019)"
+    ["1.0"]="EOL|End of Life (soporte finalizado junio 2019)"
+)
+
+# Función para obtener SDKs instaladas
+get_installed_sdks() {
+    dotnet --list-sdks 2>/dev/null | awk '{print $1}' | sort -Vr
+}
+
+# Función para obtener la versión actual del directorio
+get_current_version() {
+    if [[ -f "global.json" ]]; then
+        grep -o '"version": "[^"]*"' global.json 2>/dev/null | cut -d'"' -f4
+    else
+        echo "(sin especificar - usa última disponible)"
+    fi
+}
+
+# Función para mostrar versión actual
+show_current() {
+    local current=$(get_current_version)
+    local dir=$(pwd)
+    echo -e "${CYAN}Directorio:${NC} $dir"
+    echo -e "${GREEN}Versión .NET activa:${NC} $current"
+
+    if [[ -f "global.json" ]]; then
+        echo -e "\n${CYAN}Contenido de global.json:${NC}"
+        cat global.json
+    fi
+}
+
+# Función para crear/actualizar global.json
+set_version() {
+    local version=$1
+    local allow_prerelease="false"
+
+    # Detectar si es versión preview/alpha/beta/rc
+    if [[ "$version" =~ (preview|alpha|beta|rc) ]]; then
+        allow_prerelease="true"
+    fi
+
+    cat > global.json << EOF
+{
+  "sdk": {
+    "version": "${version}",
+    "rollForward": "latestPatch",
+    "allowPrerelease": ${allow_prerelease}
+  }
+}
+EOF
+
+    echo -e "${GREEN}✓ Versión ${version} configurada en global.json${NC}"
+    echo -e "${CYAN}Ubicación:${NC} $(pwd)/global.json"
+}
+
+# Función para eliminar global.json
+unset_version() {
+    if [[ -f "global.json" ]]; then
+        rm global.json
+        echo -e "${GREEN}✓ global.json eliminado. Se usará la última versión disponible.${NC}"
+    else
+        echo -e "${YELLOW}⚠ No existe global.json en este directorio${NC}"
+    fi
+}
+
+# Función para obtener el color del tipo de canal
+get_channel_color() {
+    local sdk_type=$1
+    case "$sdk_type" in
+        LTS) echo "${GREEN}" ;;
+        STS) echo "${YELLOW}" ;;
+        Preview) echo "${PURPLE}" ;;
+        *) echo "${NC}" ;;
+    esac
+}
+
+# Función para instalar una versión
+install_sdk() {
+    local channel=$1
+    local sdk_type=$2
+    local install_dir="$HOME/.dotnet"
+
+    # Verificar si ya está instalada
+    local installed=$(get_installed_sdks | grep "^${channel}" || true)
+    if [[ -n "$installed" ]]; then
+        yad --info \
+            --title="Versión ya instalada" \
+            --text="<b>.NET SDK ${channel} ya está instalado</b>\n\nVersión: ${installed}\n\nNo es necesario instalar de nuevo." \
+            --width=400 \
+            --center
+        show_install_gui
+        return
+    fi
+
+    # Confirmar instalación
+    local type_desc=""
+    [[ "$sdk_type" == "LTS" ]] && type_desc=" (Long Term Support)"
+    [[ "$sdk_type" == "STS" ]] && type_desc=" (Standard Term Support)"
+
+    if ! yad --question \
+        --title="Instalar .NET SDK" \
+        --text="<b>¿Instalar .NET SDK ${channel}${type_desc}?</b>\n\nSe instalará en:\n<i>${install_dir}</i>\n\nLa instalación puede tomar varios minutos." \
+        --width=450 \
+        --center \
+        --button="No:1" \
+        --button="Sí, instalar:0"; then
+        return
+    fi
+
+    # Descargar e instalar
+    local temp_script=$(mktemp)
+    local log_file=$(mktemp)
+
+    (
+        echo "# Descargando instalador..."
+        curl -sSL https://dot.net/v1/dotnet-install.sh -o "$temp_script"
+        chmod +x "$temp_script"
+
+        echo "# Instalando .NET SDK ${channel}..."
+        echo "# Esto puede tomar varios minutos..."
+        "$temp_script" --channel "$channel" --install-dir "$install_dir" 2>&1 | tee "$log_file"
+
+        echo "# Instalación completada"
+        rm -f "$temp_script"
+    ) | yad --progress \
+        --title="Instalando .NET SDK ${channel}" \
+        --text="<b>Instalando .NET SDK ${channel}...</b>\n\nPor favor espera, esto puede tomar varios minutos." \
+        --width=500 \
+        --center \
+        --progress-text="Descargando e instalando..." \
+        --pulsate \
+        --auto-close \
+        --no-cancel 2>/dev/null || true
+
+    # Verificar instalación
+    if dotnet --list-sdks 2>/dev/null | grep -q "^${channel}"; then
+        yad --info \
+            --title="Instalación completada" \
+            --text="<b>✓ .NET SDK ${channel} instalado correctamente</b>\n\nUbicación: ${install_dir}\n\nRecuerda que el SDK estará disponible en nuevas terminales." \
+            --width=450 \
+            --center
+    else
+        yad --error \
+            --title="Error de instalación" \
+            --text="<b>✗ No se pudo verificar la instalación</b>\n\nRevisa el log:\n${log_file}\n\nO intenta instalar manualmente:\ncurl -sSL https://dot.net/v1/dotnet-install.sh | bash /dev/stdin --channel ${channel}" \
+            --width=500 \
+            --center
+        rm -f "$log_file"
+    fi
+
+    # Volver a mostrar la lista de instalación
+    show_install_gui
+}
+
+# Función para mostrar GUI de instalación
+show_install_gui() {
+    local list_items=()
+
+    # Orden de canales a mostrar (más recientes primero)
+    local channels=("10.0-preview" "10.0" "9.0" "8.0" "7.0" "6.0" "5.0" "3.1" "3.0" "2.2" "2.1" "2.0" "1.1" "1.0")
+
+    for channel in "${channels[@]}"; do
+        local info="${DOTNET_CHANNELS[$channel]}"
+        [[ -z "$info" ]] && continue
+
+        local channel_type="${info%%|*}"
+        local desc="${info#*|}"
+
+        # Verificar si ya está instalado
+        local installed=$(get_installed_sdks | grep "^${channel}" | head -1 || true)
+        local sdk_status="$channel_type"
+        if [[ -n "$installed" ]]; then
+            sdk_status="✓ Instalado"
+        fi
+
+        list_items+=("$channel" "$sdk_status" "$desc")
+    done
+
+    local selected=$(yad --list \
+        --title="Instalar .NET SDK" \
+        --text="<b>Selecciona el canal a instalar</b>\n\n<span foreground='green'>● LTS</span> = Long Term Support\n<span foreground='orange'>● STS</span> = Standard Term Support\n<span foreground='purple'>● Preview</span> = Versión en desarrollo\n<span foreground='gray'>● EOL</span> = End of Life (sin soporte)" \
+        --column="Canal" \
+        --column="Estado" \
+        --column="Descripción" \
+        --width=600 \
+        --height=350 \
+        --center \
+        --search-column=1 \
+        --print-column=1 \
+        --separator="" \
+        --button="Volver:2" \
+        --button="Instalar:0" \
+        "${list_items[@]}" 2>/dev/null)
+
+    local exit_code=$?
+
+    case $exit_code in
+        0)  # Instalar
+            if [[ -n "$selected" ]]; then
+                selected="${selected%|}"
+                local sdk_type="STS"
+                [[ "$selected" == 8.* ]] || [[ "$selected" == 6.* ]] && sdk_type="LTS"
+                [[ "$selected" == *preview* ]] && sdk_type="Preview"
+                [[ "$selected" == 7.* ]] && sdk_type="EOL"
+                [[ "$selected" == 5.* ]] && sdk_type="EOL"
+                [[ "$selected" == 3.* ]] && sdk_type="EOL"
+                [[ "$selected" == 2.* ]] && sdk_type="EOL"
+                [[ "$selected" == 1.* ]] && sdk_type="EOL"
+                install_sdk "$selected" "$sdk_type"
+            fi
+            ;;
+        2)  # Volver
+            show_gui
+            return
+            ;;
+        *)  # Cancelar
+            exit 0
+            ;;
+    esac
+}
+
+# Función principal con GUI
+show_gui() {
+    local sdks=$(get_installed_sdks)
+    local current=$(get_current_version)
+
+    # Crear lista para YAD (formato: versión|descripción)
+    local list_items=()
+    while IFS= read -r sdk; do
+        local desc="SDK"
+        if [[ "$sdk" == "$current" ]]; then
+            desc="SDK ← ACTUAL"
+        fi
+        list_items+=("$sdk" "$desc")
+    done <<< "$sdks"
+
+    # Si no hay SDKs instalados
+    if [[ ${#list_items[@]} -eq 0 ]]; then
+        yad --error \
+            --title=".NET Version Selector" \
+            --text="<b>No se encontraron SDKs de .NET instalados</b>\n\nUsa el botón <i>Instalar versión</i> para instalar uno." \
+            --width=450 \
+            --height=150 \
+            --center \
+            --button="Cerrar:1" \
+            --button="Instalar versión:0"
+
+        if [[ $? -eq 0 ]]; then
+            show_install_gui
+        fi
+        exit 0
+    fi
+
+    # Mostrar selector YAD
+    local selected=$(yad --list \
+        --title=".NET Version Selector" \
+        --text="<b>Selecciona la versión de .NET SDK</b>\n\nDirectorio actual: <i>$(pwd)</i>\nVersión actual: <i>${current}</i>" \
+        --column="Versión" \
+        --column="Tipo" \
+        --width=550 \
+        --height=400 \
+        --center \
+        --search-column=1 \
+        --print-column=1 \
+        --separator="" \
+        --button="Cancelar:1" \
+        --button="Instalar versión:3" \
+        --button="Eliminar global.json:2" \
+        --button="Seleccionar:0" \
+        "${list_items[@]}" 2>/dev/null)
+
+    local exit_code=$?
+
+    case $exit_code in
+        0)  # Seleccionar
+            if [[ -n "$selected" ]]; then
+                selected="${selected%|}"
+                set_version "$selected"
+
+                yad --info \
+                    --title="Éxito" \
+                    --text="<b>Versión configurada correctamente</b>\n\nSDK: ${selected}\nUbicación: $(pwd)/global.json" \
+                    --width=400 \
+                    --center \
+                    --timeout=3
+            fi
+            ;;
+        2)  # Eliminar global.json
+            if [[ -f "global.json" ]]; then
+                if yad --question \
+                    --title="Confirmar" \
+                    --text="¿Eliminar global.json de este directorio?" \
+                    --width=300 \
+                    --center; then
+                    unset_version
+                fi
+            else
+                yad --error \
+                    --title="Error" \
+                    --text="No existe global.json en este directorio" \
+                    --width=300 \
+                    --center
+            fi
+            ;;
+        3)  # Instalar versión
+            show_install_gui
+            ;;
+        *)  # Cancelar o cerrar
+            exit 0
+            ;;
+    esac
+}
+
+# Procesar argumentos
+case "${1:-}" in
+    --current|-c)
+        show_current
+        ;;
+    --unset|-u)
+        unset_version
+        ;;
+    --install|-i)
+        show_install_gui
+        ;;
+    --help|-h)
+        cat << 'EOF'
+Uso: dotnet-version [OPCIÓN]
+
+Selector de versiones .NET SDK con interfaz gráfica.
+
+OPCIONES:
+  (sin args)    Muestra el selector GUI
+  --current, -c Muestra la versión activa en el directorio actual
+  --unset, -u   Elimina global.json del directorio actual
+  --install, -i Muestra GUI para instalar nuevas versiones
+  --help, -h    Muestra esta ayuda
+
+EJEMPLOS:
+  dotnet-version           # Abre el selector GUI
+  dotnet-version --current # Muestra versión activa
+  dotnet-version --unset   # Elimina la versión fijada
+  dotnet-version --install # Muestra GUI de instalación
+
+NOTAS:
+  - Crea un archivo global.json en el directorio actual
+  - Los subdirectorios heredan la versión del padre
+  - Las versiones se instalan en ~/.dotnet
+
+CANALES DISPONIBLES:
+  10.0-preview  - Versión en desarrollo (preview)
+  10.0          - .NET 10 (cuando se libere)
+  9.0           - Standard Term Support (hasta mayo 2026)
+  8.0           - Long Term Support (hasta nov 2026)
+  7.0           - End of Life (soporte finalizado mayo 2024)
+  6.0           - Long Term Support (hasta nov 2024)
+  5.0           - End of Life (soporte finalizado mayo 2022)
+  3.1           - LTS - End of Life (soporte finalizado dic 2022)
+  3.0, 2.x, 1.x - End of Life (sin soporte)
+EOF
+        ;;
+    "")
+        show_gui
+        ;;
+    *)
+        echo -e "${RED}Opción desconocida: $1${NC}"
+        echo "Usa --help para ver las opciones disponibles"
+        exit 1
+        ;;
+esac

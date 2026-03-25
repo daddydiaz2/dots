@@ -1,0 +1,163 @@
+#!/bin/bash
+
+# Essential Packages Verification Script
+# Verifies that all essential packages mentioned are installed
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+print_header() {
+    echo -e "\n${BLUE}=== $1 ===${NC}"
+}
+
+check_package() {
+    local package=$1
+    if pacman -Qi "$package" &>/dev/null; then
+        echo -e "✅ ${GREEN}$package${NC} - Instalado"
+        return 0
+    else
+        echo -e "❌ ${RED}$package${NC} - No instalado"
+        return 1
+    fi
+}
+
+check_aur_package() {
+    local package=$1
+    if pacman -Qi "$package" &>/dev/null || yay -Qi "$package" &>/dev/null; then
+        echo -e "✅ ${GREEN}$package${NC} - Instalado (AUR)"
+        return 0
+    else
+        echo -e "❌ ${RED}$package${NC} - No instalado (AUR)"
+        return 1
+    fi
+}
+
+print_header "VERIFICACIÓN DE PAQUETES ESENCIALES"
+
+# Paquetes mencionados por el usuario
+essential_packages=(
+    "ttf-font-awesome"
+    "fastfetch"
+    "ttf-fira-sans"
+    "ttf-fira-code"
+    "jq"
+    "brightnessctl"
+    "networkmanager"
+)
+
+# Nerd Fonts equivalents
+nerd_fonts_packages=(
+    "nerd-fonts-fira-code"
+    "nerd-fonts-jetbrains-mono"
+    "nerd-fonts-hack"
+)
+
+missing_packages=()
+
+print_header "Paquetes Esenciales"
+for package in "${essential_packages[@]}"; do
+    if ! check_package "$package"; then
+        missing_packages+=("$package")
+    fi
+done
+
+print_header "Nerd Fonts"
+for package in "${nerd_fonts_packages[@]}"; do
+    if ! check_aur_package "$package"; then
+        missing_packages+=("$package")
+    fi
+done
+
+print_header "Verificación de Funcionalidad"
+
+# Verificar NetworkManager
+if systemctl is-active NetworkManager &>/dev/null; then
+    echo -e "✅ ${GREEN}NetworkManager${NC} - Servicio activo"
+else
+    echo -e "❌ ${RED}NetworkManager${NC} - Servicio inactivo"
+fi
+
+# Verificar brightnessctl (solo en laptops)
+if brightnessctl &>/dev/null; then
+    echo -e "✅ ${GREEN}brightnessctl${NC} - Funcional"
+else
+    echo -e "⚠️ ${YELLOW}brightnessctl${NC} - No disponible (normal en PC de escritorio)"
+fi
+
+# Verificar jq
+if echo '{"test": "value"}' | jq . &>/dev/null; then
+    echo -e "✅ ${GREEN}jq${NC} - Funcional"
+else
+    echo -e "❌ ${RED}jq${NC} - No funcional"
+fi
+
+# Verificar fastfetch
+if command -v fastfetch &>/dev/null; then
+    echo -e "✅ ${GREEN}fastfetch${NC} - Disponible"
+else
+    echo -e "❌ ${RED}fastfetch${NC} - No disponible"
+fi
+
+# Verificar fuentes
+print_header "Verificación de Fuentes"
+
+fc-list | grep -i "fira" &>/dev/null && echo -e "✅ ${GREEN}Fira fonts${NC} - Instaladas" || echo -e "❌ ${RED}Fira fonts${NC} - No encontradas"
+fc-list | grep -i "awesome" &>/dev/null && echo -e "✅ ${GREEN}Font Awesome${NC} - Instalada" || echo -e "❌ ${RED}Font Awesome${NC} - No encontrada"
+fc-list | grep -i "nerd" &>/dev/null && echo -e "✅ ${GREEN}Nerd Fonts${NC} - Instaladas" || echo -e "❌ ${RED}Nerd Fonts${NC} - No encontradas"
+
+print_header "RESUMEN"
+
+if [ ${#missing_packages[@]} -eq 0 ]; then
+    echo -e "🎉 ${GREEN}¡Todos los paquetes esenciales están instalados!${NC}"
+else
+    echo -e "⚠️ ${YELLOW}Paquetes faltantes: ${#missing_packages[@]}${NC}"
+    echo -e "\n${YELLOW}Para instalar los paquetes faltantes:${NC}"
+    
+    # Separar paquetes oficiales de AUR
+    official_missing=()
+    aur_missing=()
+    
+    for package in "${missing_packages[@]}"; do
+        case "$package" in
+            nerd-fonts-*)
+                aur_missing+=("$package")
+                ;;
+            *)
+                official_missing+=("$package")
+                ;;
+        esac
+    done
+    
+    if [ ${#official_missing[@]} -gt 0 ]; then
+        echo -e "\n${BLUE}Paquetes oficiales:${NC}"
+        echo "sudo pacman -S ${official_missing[*]}"
+    fi
+    
+    if [ ${#aur_missing[@]} -gt 0 ]; then
+        echo -e "\n${BLUE}Paquetes AUR:${NC}"
+        echo "yay -S ${aur_missing[*]}"
+    fi
+fi
+
+print_header "INFORMACIÓN ADICIONAL"
+
+echo "📋 Información de las fuentes instaladas:"
+echo "   • Para listar todas las fuentes: fc-list"
+echo "   • Para buscar fuentes específicas: fc-list | grep -i 'nombre'"
+echo "   • Para recargar cache de fuentes: fc-cache -fv"
+
+echo ""
+echo "🔧 Comandos útiles de verificación:"
+echo "   • Estado de NetworkManager: systemctl status NetworkManager"
+echo "   • Prueba de brillo: brightnessctl get (si aplicable)"
+echo "   • Prueba de jq: echo '{\"test\": \"value\"}' | jq ."
+echo "   • Información del sistema: fastfetch"
+
+echo ""
+echo "💡 Si hay paquetes faltantes, ejecuta:"
+echo "   ./arch-hyprland-installer.sh (para instalación completa)"
+echo "   ./fix-config-errors.sh (para corregir dependencias)"

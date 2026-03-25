@@ -1,0 +1,165 @@
+#!/bin/bash
+# Dotnet New Manager - Crear proyectos .NET con fzf
+# Uso: dotnet-new-manager (o el alias 'dn')
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+# Templates comunes de .NET
+declare -A TEMPLATES=(
+    ["mvc"]="ASP.NET Core MVC"
+    ["webapi"]="ASP.NET Core Web API"
+    ["blazor"]="Blazor Web App"
+    ["blazorwasm"]="Blazor WebAssembly"
+    ["console"]="Console App"
+    ["classlib"]="Class Library"
+    ["xunit"]="xUnit Test Project"
+    ["nunit"]="NUnit Test Project"
+    ["mstest"]="MSTest Project"
+    ["razor"]="ASP.NET Core Web App (Razor Pages)"
+    ["angular"]="ASP.NET Core with Angular"
+    ["react"]="ASP.NET Core with React"
+    ["worker"]="Worker Service"
+    ["grpc"]="ASP.NET Core gRPC Service"
+    ["webapp"]="ASP.NET Core Empty"
+    ["winforms"]="Windows Forms App"
+    ["wpf"]="WPF App"
+    ["maui"]=".NET MAUI App"
+    ["gitignore"]="gitignore file"
+    ["globaljson"]="global.json file"
+)
+
+show_menu() {
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}    Dotnet New Project Manager${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo ""
+
+    # Crear lista para fzf
+    local options=""
+    for key in "${!TEMPLATES[@]}"; do
+        options+="$key | ${TEMPLATES[$key]}\n"
+    done
+
+    # Ordenar y mostrar en fzf
+    local selected
+    selected=$(echo -e "$options" | sort | fzf --prompt="Selecciona template > " \
+        --height=60% \
+        --reverse \
+        --border \
+        --preview='echo "Template: {1}
+
+Descripción: {3..}"' \
+        --preview-window=right:30%)
+
+    if [[ -z "$selected" ]]; then
+        echo -e "${YELLOW}Cancelado${NC}"
+        exit 0
+    fi
+
+    # Extraer el template (primera columna)
+    local template
+    template=$(echo "$selected" | cut -d'|' -f1 | tr -d ' ')
+
+    create_project "$template"
+}
+
+create_project() {
+    local template=$1
+
+    echo -e "${BLUE}Template seleccionado:${NC} ${GREEN}$template${NC}"
+    echo ""
+
+    # Pedir nombre del proyecto
+    read -p "Nombre del proyecto: " project_name
+
+    if [[ -z "$project_name" ]]; then
+        echo -e "${RED}El nombre del proyecto es requerido${NC}"
+        exit 1
+    fi
+
+    # Verificar si ya existe
+    if [[ -d "$project_name" ]]; then
+        echo -e "${RED}La carpeta '$project_name' ya existe${NC}"
+        read -p "¿Continuar de todos modos? [s/N] " -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Ss]$ ]]; then
+            exit 1
+        fi
+    fi
+
+    # Opciones adicionales
+    local extra_options=""
+
+    # Preguntar si usar .NET 8 o 9 (si están disponibles)
+    local current_version
+    current_version=$(dotnet --version 2>/dev/null | cut -d. -f1)
+
+    if [[ -n "$current_version" ]]; then
+        echo ""
+        echo -e "${BLUE}Versión actual del SDK:${NC} $(dotnet --version)"
+        read -p "¿Crear global.json para esta versión? [S/n] " -n 1 -r
+        echo
+        if [[ ! $REPLY =~ ^[Nn]$ ]]; then
+            extra_options+=" --framework net${current_version}.0"
+        fi
+    fi
+
+    # Opción para no restaurar
+    echo ""
+    read -p "¿No restaurar paquetes al crear? [s/N] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Ss]$ ]]; then
+        extra_options+=" --no-restore"
+    fi
+
+    # Crear el proyecto
+    echo ""
+    echo -e "${YELLOW}Creando proyecto...${NC}"
+    echo -e "${BLUE}Comando:${NC} dotnet new $template -n \"$project_name\"$extra_options"
+    echo ""
+
+    if dotnet new "$template" -n "$project_name" $extra_options; then
+        echo ""
+        echo -e "${GREEN}✓ Proyecto '$project_name' creado exitosamente${NC}"
+
+        # Crear global.json si se eligió
+        if [[ ! "$extra_options" =~ "no-restore" ]]; then
+            cd "$project_name" || exit
+            echo ""
+            read -p "¿Crear global.json para fijar versión del SDK? [s/N] " -n 1 -r
+            echo
+            if [[ $REPLY =~ ^[Ss]$ ]]; then
+                local sdk_version
+                sdk_version=$(dotnet --version)
+                dotnet new globaljson --sdk-version "$sdk_version"
+                echo -e "${GREEN}✓ global.json creado con SDK $sdk_version${NC}"
+            fi
+            cd .. || exit
+        fi
+
+        echo ""
+        echo -e "${BLUE}Para empezar:${NC}"
+        echo -e "  cd $project_name"
+        echo -e "  dr   # dotnet run"
+    else
+        echo ""
+        echo -e "${RED}✗ Error al crear el proyecto${NC}"
+        exit 1
+    fi
+}
+
+# También permitir uso directo: dn webapi MiProyecto
+if [[ $# -ge 2 ]]; then
+    template=$1
+    project_name=$2
+    shift 2
+    dotnet new "$template" -n "$project_name" "$@"
+    exit $?
+fi
+
+# Mostrar menú interactivo
+show_menu

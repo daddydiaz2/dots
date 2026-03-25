@@ -1,0 +1,11 @@
+# Configuración adicional para mako para las notificaciones de correo
+# Agregar esta configuración a tu archivo ~/.config/mako/config
+
+# Configuración específica para notificaciones de correo
+[app-name="mail-notifier"]
+default-timeout=8000
+on-button-left=exec /home/daniel/Scripts/mail-action-handler open
+on-notify=exec echo "Notificación de correo recibida" >> ~/.cache/mako-mail.log
+
+# Configuración general para permitir acciones
+actions=1

@@ -1,0 +1,24 @@
+IMAPStore developerdanieldiaz@gmail.com-remote
+Host imap.gmail.com
+Port 993
+User developerdanieldiaz@gmail.com
+PassCmd "pass developerdanieldiaz@gmail.com"
+AuthMechs LOGIN
+SSLType IMAPS
+CertificateFile /etc/ssl/certs/ca-certificates.crt
+
+MaildirStore developerdanieldiaz@gmail.com-local
+Subfolders Verbatim
+Path /home/daniel/.local/share/mail/developerdanieldiaz@gmail.com/
+Inbox /home/daniel/.local/share/mail/developerdanieldiaz@gmail.com/INBOX
+
+Channel developerdanieldiaz@gmail.com
+Expunge Both
+Far :developerdanieldiaz@gmail.com-remote:
+Near :developerdanieldiaz@gmail.com-local:
+Patterns * !"[Gmail]/All Mail" !"*fts-flatcurve*" !"*virtual*"
+Create Both
+SyncState *
+MaxMessages 0
+ExpireUnread no
+# End profile

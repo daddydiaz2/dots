@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# Configuración de iconos para diferentes tipos de workspaces
+declare -A workspace_icons=(
+  ["1"]="󰎤" # Terminal
+  ["2"]="󰈹" # Web
+  ["3"]="󰉋" # Code
+  ["4"]="󰴢" # Files
+  ["5"]="󱎓" # Media
+  ["6"]="󰙯" # Chat
+  ["7"]="󰎯" # Games
+  ["8"]="󰕧" # Settings
+  ["9"]="󰀻" # Other
+)
+
+# Función para crear una notificación más elaborada
+notify_workspace_change() {
+  local workspace_num="$1"
+  local icon="${workspace_icons[$workspace_num]:-󰴢}"
+
+  # Crear una barra de progreso visual
+  local total_spaces=9
+  local progress=""
+  for ((i = 1; i <= total_spaces; i++)); do
+    if [ "$i" -eq "$workspace_num" ]; then
+      progress+="●"
+    else
+      progress+="○"
+    fi
+  done
+
+  # Mensaje personalizado con formato más simple para Mako
+  local message="<b>Workspace ${workspace_num}</b>\n${icon}\n${progress}"
+
+  # Enviar notificación usando Mako
+  notify-send "Espacio de trabajo" "$message" \
+    -h string:x-canonical-private-synchronous:workspace-notify \
+    -t 10000 \
+    -u low
+}
+
+# Función principal
+main() {
+  if [[ $# -eq 1 ]]; then
+    notify_workspace_change "$1"
+  else
+    echo "Uso: $0 <número_del_workspace>"
+    exit 1
+  fi
+}
+
+main "$@"

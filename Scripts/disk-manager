@@ -1,0 +1,263 @@
+#!/bin/bash
+# Disk Manager - Script para montar/desmontar discos
+# Uso: disk-manager [mount|unmount|list]
+
+MOUNT_DIR="$HOME/mnt/disks"
+mkdir -p "$MOUNT_DIR"
+
+# Colores
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+show_menu() {
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    echo -e "${BLUE}       Disk Manager${NC}"
+    echo -e "${BLUE}══════════════════════════════════════${NC}"
+    
+    options="Montar disco\nDesmontar disco\nListar discos\nAbrir disco en Ranger\nSalir"
+    
+    selected=$(echo -e "$options" | fzf --prompt="Acción > " --height=50% --reverse --border)
+    
+    case "$selected" in
+        "Montar disco")         do_mount ;;
+        "Desmontar disco")      do_unmount ;;
+        "Listar discos")        do_list; read -p "Presiona Enter para continuar..."; show_menu ;;
+        "Abrir disco en Ranger") do_open_ranger ;;
+        "Salir"|"")             exit 0 ;;
+    esac
+}
+
+get_unmounted_disks() {
+    lsblk -rno NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT | while read -r line; do
+        name=$(echo "$line" | awk '{print $1}')
+        size=$(echo "$line" | awk '{print $2}')
+        fstype=$(echo "$line" | awk '{print $3}')
+        label=$(echo "$line" | awk '{print $4}')
+        mountpoint=$(echo "$line" | awk '{print $5}')
+        
+        # Solo particiones (no discos enteros), con filesystem, sin montar
+        if [[ "$name" =~ ^(sd[a-z][0-9]+|nvme[0-9]+n[0-9]+p[0-9]+)$ ]] && [[ -n "$fstype" ]] && [[ -z "$mountpoint" ]]; then
+            if [[ -n "$label" ]]; then
+                echo "/dev/$name [$size] $fstype - $label"
+            else
+                echo "/dev/$name [$size] $fstype"
+            fi
+        fi
+    done
+}
+
+get_mounted_disks() {
+    lsblk -rno NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT | while read -r line; do
+        name=$(echo "$line" | awk '{print $1}')
+        size=$(echo "$line" | awk '{print $2}')
+        fstype=$(echo "$line" | awk '{print $3}')
+        label=$(echo "$line" | awk '{print $4}')
+        mountpoint=$(echo "$line" | awk '{print $5}')
+        
+        # Solo particiones montadas por nosotros o en /run/media
+        if [[ "$name" =~ ^(sd[a-z][0-9]+|nvme[0-9]+n[0-9]+p[0-9]+)$ ]] && [[ -n "$mountpoint" ]]; then
+            # Excluir particiones del sistema
+            if [[ ! "$mountpoint" =~ ^(/|/boot|/home|/var|/tmp)$ ]]; then
+                if [[ -n "$label" ]]; then
+                    echo "/dev/$name [$size] $fstype - $label @ $mountpoint"
+                else
+                    echo "/dev/$name [$size] $fstype @ $mountpoint"
+                fi
+            fi
+        fi
+    done
+}
+
+do_mount() {
+    disks=$(get_unmounted_disks)
+    
+    if [[ -z "$disks" ]]; then
+        echo -e "${YELLOW}No hay discos sin montar${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    selected=$(echo "$disks" | fzf --prompt="Montar disco > " --height=40% --reverse)
+    
+    if [[ -z "$selected" ]]; then
+        show_menu
+        return
+    fi
+    
+    device=$(echo "$selected" | awk '{print $1}')
+    fstype=$(echo "$selected" | awk '{print $3}')
+    
+    # Obtener label o usar nombre del dispositivo
+    label=$(lsblk -rno LABEL "$device" 2>/dev/null)
+    if [[ -z "$label" ]]; then
+        label=$(basename "$device")
+    fi
+    
+    mount_point="$MOUNT_DIR/$label"
+    mkdir -p "$mount_point"
+    
+    echo -e "${YELLOW}Montando $device en $mount_point...${NC}"
+    
+    # Montar según tipo de filesystem
+    case "$fstype" in
+        ntfs|ntfs-3g)
+            # Usar udisksctl para NTFS (mejor soporte)
+            udisksctl mount -b "$device" 2>/dev/null
+            if [[ $? -ne 0 ]]; then
+                # Fallback a ntfs-3g manual
+                sudo ntfs-3g "$device" "$mount_point" -o rw,uid=$(id -u),gid=$(id -g)
+            else
+                # udisksctl monta en /run/media
+                mount_point=$(lsblk -rno MOUNTPOINT "$device")
+            fi
+            ;;
+        exfat)
+            udisksctl mount -b "$device" 2>/dev/null || sudo mount -t exfat "$device" "$mount_point" -o rw,uid=$(id -u),gid=$(id -g)
+            mount_point=$(lsblk -rno MOUNTPOINT "$device")
+            ;;
+        vfat|fat32)
+            udisksctl mount -b "$device" 2>/dev/null || sudo mount -t vfat "$device" "$mount_point" -o rw,uid=$(id -u),gid=$(id -g)
+            mount_point=$(lsblk -rno MOUNTPOINT "$device")
+            ;;
+        ext4|ext3|ext2)
+            udisksctl mount -b "$device" 2>/dev/null || sudo mount "$device" "$mount_point"
+            mount_point=$(lsblk -rno MOUNTPOINT "$device")
+            ;;
+        *)
+            udisksctl mount -b "$device" 2>/dev/null
+            mount_point=$(lsblk -rno MOUNTPOINT "$device")
+            ;;
+    esac
+    
+    if [[ -n "$mount_point" ]] && mountpoint -q "$mount_point" 2>/dev/null; then
+        echo -e "${GREEN}Montado exitosamente en: $mount_point${NC}"
+        notify-send "Disco montado" "$device en $mount_point"
+        
+        action=$(echo -e "Abrir en Ranger\nAbrir en terminal\nVolver al menú" | fzf --prompt="¿Qué hacer? > " --height=20% --reverse)
+        case "$action" in
+            "Abrir en Ranger")
+                ranger "$mount_point"
+                ;;
+            "Abrir en terminal")
+                cd "$mount_point" && exec $SHELL
+                ;;
+        esac
+    else
+        echo -e "${RED}Error al montar${NC}"
+        read -p "Presiona Enter para continuar..."
+    fi
+    
+    show_menu
+}
+
+do_unmount() {
+    disks=$(get_mounted_disks)
+    
+    if [[ -z "$disks" ]]; then
+        echo -e "${YELLOW}No hay discos montados${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    selected=$(echo "$disks" | fzf --prompt="Desmontar disco > " --height=40% --reverse)
+    
+    if [[ -z "$selected" ]]; then
+        show_menu
+        return
+    fi
+    
+    device=$(echo "$selected" | awk '{print $1}')
+    
+    echo -e "${YELLOW}Desmontando $device...${NC}"
+    
+    # Intentar con udisksctl primero
+    udisksctl unmount -b "$device" 2>/dev/null
+    
+    if [[ $? -eq 0 ]]; then
+        echo -e "${GREEN}Desmontado exitosamente${NC}"
+        notify-send "Disco desmontado" "$device"
+    else
+        # Fallback a umount
+        sudo umount "$device" 2>/dev/null
+        if [[ $? -eq 0 ]]; then
+            echo -e "${GREEN}Desmontado exitosamente${NC}"
+            notify-send "Disco desmontado" "$device"
+        else
+            echo -e "${RED}Error al desmontar. ¿Hay archivos abiertos?${NC}"
+        fi
+    fi
+    
+    read -p "Presiona Enter para continuar..."
+    show_menu
+}
+
+do_list() {
+    echo -e "${BLUE}=== Discos disponibles ===${NC}"
+    echo ""
+    
+    echo -e "${GREEN}Montados:${NC}"
+    mounted=$(get_mounted_disks)
+    if [[ -z "$mounted" ]]; then
+        echo "  (ninguno)"
+    else
+        echo "$mounted" | while read -r line; do
+            echo -e "  ${GREEN}●${NC} $line"
+        done
+    fi
+    
+    echo ""
+    echo -e "${YELLOW}Sin montar:${NC}"
+    unmounted=$(get_unmounted_disks)
+    if [[ -z "$unmounted" ]]; then
+        echo "  (ninguno)"
+    else
+        echo "$unmounted" | while read -r line; do
+            echo -e "  ${YELLOW}○${NC} $line"
+        done
+    fi
+    
+    echo ""
+}
+
+do_open_ranger() {
+    disks=$(get_mounted_disks)
+    
+    if [[ -z "$disks" ]]; then
+        echo -e "${YELLOW}No hay discos montados${NC}"
+        read -p "Presiona Enter para continuar..."
+        show_menu
+        return
+    fi
+    
+    selected=$(echo "$disks" | fzf --prompt="Abrir disco > " --height=40% --reverse)
+    
+    if [[ -z "$selected" ]]; then
+        show_menu
+        return
+    fi
+    
+    # Extraer mount point (después de @)
+    mount_point=$(echo "$selected" | sed 's/.*@ //')
+    
+    if [[ -d "$mount_point" ]]; then
+        ranger "$mount_point"
+    else
+        echo -e "${RED}No se pudo encontrar el punto de montaje${NC}"
+        read -p "Presiona Enter para continuar..."
+    fi
+    
+    show_menu
+}
+
+# Procesar argumentos o mostrar menú
+case "$1" in
+    mount)   do_mount ;;
+    unmount) do_unmount ;;
+    list)    do_list ;;
+    *)       show_menu ;;
+esac

@@ -1,0 +1,263 @@
+#!/bin/bash
+# Dotnet Change Version - Cambiar versión de .NET de un proyecto existente
+# Actualiza: global.json, TargetFramework en .csproj, y paquetes NuGet
+# Uso: dcv (en la carpeta del proyecto)
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+show_header() {
+    echo -e "${BLUE}═══════════════════════════════════════════════════════════${NC}"
+    echo -e "${BLUE}    Dotnet Project Version Changer${NC}"
+    echo -e "${BLUE}═══════════════════════════════════════════════════════════${NC}"
+    echo ""
+}
+
+detect_current_version() {
+    local version=""
+
+    # Intentar leer de global.json
+    if [[ -f "global.json" ]]; then
+        version=$(grep -oP '"version":\s*"\K[^"]+' global.json 2>/dev/null || echo "")
+    fi
+
+    # Si no hay global.json, leer del .csproj
+    if [[ -z "$version" ]]; then
+        local csproj
+        csproj=$(find . -maxdepth 1 -name "*.csproj" -type f | head -1)
+        if [[ -n "$csproj" ]]; then
+            local tfm
+            tfm=$(grep -oP '<TargetFramework>\K[^<]+' "$csproj" | head -1)
+            # Convertir net8.0 → 8.0.100 (versión SDK aproximada)
+            if [[ "$tfm" =~ net([0-9]+)\.([0-9]+) ]]; then
+                local major="${BASH_REMATCH[1]}"
+                local minor="${BASH_REMATCH[2]}"
+                version="${major}.${minor}.100"
+            fi
+        fi
+    fi
+
+    echo "$version"
+}
+
+find_csproj() {
+    find . -maxdepth 1 -name "*.csproj" -type f | head -1
+}
+
+get_installed_sdks() {
+    dotnet --list-sdks 2>/dev/null | awk '{print $1}' | sort -Vr
+}
+
+show_menu() {
+    show_header
+
+    local current_version
+    current_version=$(detect_current_version)
+
+    local csproj
+    csproj=$(find_csproj)
+
+    echo -e "${BLUE}Proyecto detectado:${NC}"
+    if [[ -n "$csproj" ]]; then
+        echo -e "  ${GREEN}$(basename "$csproj")${NC}"
+        local tfm
+        tfm=$(grep -oP '<TargetFramework>\K[^<]+' "$csproj" | head -1)
+        echo -e "  TargetFramework: ${CYAN}${tfm:-No detectado}${NC}"
+    else
+        echo -e "  ${YELLOW}No se encontró archivo .csproj${NC}"
+    fi
+    echo ""
+
+    echo -e "${BLUE}Versión actual:${NC}"
+    if [[ -n "$current_version" ]]; then
+        echo -e "  ${GREEN}${current_version}${NC}"
+    else
+        echo -e "  ${YELLOW}No detectada${NC}"
+    fi
+    echo ""
+
+    local sdks
+    sdks=$(get_installed_sdks)
+
+    if [[ -z "$sdks" ]]; then
+        echo -e "${RED}No se encontraron SDKs instalados${NC}"
+        exit 1
+    fi
+
+    echo -e "${BLUE}SDKs disponibles:${NC}"
+    echo "$sdks" | while read -r sdk; do
+        if [[ "$sdk" == "$current_version"* ]]; then
+            echo -e "  ${GREEN}▸ ${sdk} (actual)${NC}"
+        else
+            echo -e "  • ${sdk}"
+        fi
+    done
+    echo ""
+
+    # Seleccionar nueva versión con fzf
+    local selected
+    selected=$(echo "$sdks" | fzf --prompt="Selecciona nueva versión → " \
+        --height=40% \
+        --reverse \
+        --border \
+        --preview="echo 'Cambiar a: {}'" \
+        --preview-window=right:30%)
+
+    if [[ -z "$selected" ]]; then
+        echo -e "${YELLOW}Cancelado${NC}"
+        exit 0
+    fi
+
+    change_version "$selected"
+}
+
+change_version() {
+    local new_version=$1
+    local major minor
+
+    # Extraer versión mayor y menor (ej: 8.0.100 → 8, 0)
+    if [[ "$new_version" =~ ([0-9]+)\.([0-9]+) ]]; then
+        major="${BASH_REMATCH[1]}"
+        minor="${BASH_REMATCH[2]}"
+    else
+        echo -e "${RED}Error: No se pudo parsear la versión${NC}"
+        exit 1
+    fi
+
+    local new_tfm="net${major}.${minor}"
+
+    echo ""
+    echo -e "${BLUE}Plan de cambio:${NC}"
+    echo -e "  SDK: ${YELLOW}${new_version}${NC}"
+    echo -e "  TargetFramework: ${YELLOW}${new_tfm}${NC}"
+    echo ""
+
+    read -p "¿Proceder? [S/n] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Nn]$ ]]; then
+        exit 0
+    fi
+
+    # 1. Actualizar global.json
+    echo ""
+    echo -e "${BLUE}[1/4]${NC} Actualizando global.json..."
+    if dotnet new globaljson --sdk-version "$new_version" --force 2>/dev/null; then
+        echo -e "  ${GREEN}✓ global.json actualizado${NC}"
+    else
+        echo -e "  ${RED}✗ Error al actualizar global.json${NC}"
+    fi
+
+    # 2. Actualizar .csproj
+    echo ""
+    echo -e "${BLUE}[2/4]${NC} Actualizando TargetFramework..."
+
+    local csproj
+    csproj=$(find_csproj)
+
+    if [[ -z "$csproj" ]]; then
+        echo -e "  ${YELLOW}⚠ No se encontró archivo .csproj${NC}"
+    else
+        # Detectar formato actual
+        local current_tfm
+        current_tfm=$(grep -oP '<TargetFramework>\K[^<]+' "$csproj" | head -1)
+
+        if [[ -n "$current_tfm" ]]; then
+            # Reemplazar TargetFramework
+            sed -i "s|<TargetFramework>[^<]*</TargetFramework>|<TargetFramework>${new_tfm}</TargetFramework>|g" "$csproj"
+            echo -e "  ${GREEN}✓ ${current_tfm} → ${new_tfm}${NC}"
+        else
+            # Intentar con TargetFrameworks (plural)
+            local current_tfms
+            current_tfms=$(grep -oP '<TargetFrameworks>\K[^<]+' "$csproj" | head -1)
+            if [[ -n "$current_tfms" ]]; then
+                echo -e "  ${YELLOW}⚠ Se encontró <TargetFrameworks> (plural)${NC}"
+                echo -e "  ${YELLOW}   Por favor, actualiza manualmente: ${CYAN}${current_tfms}${NC}"
+            else
+                echo -e "  ${YELLOW}⚠ No se encontró TargetFramework${NC}"
+            fi
+        fi
+    fi
+
+    # 3. Actualizar paquetes NuGet
+    echo ""
+    echo -e "${BLUE}[3/4]${NC} Actualizando paquetes NuGet..."
+
+    # Verificar si hay paquetes desactualizados
+    local outdated
+    outdated=$(dotnet list package --outdated 2>/dev/null)
+
+    if [[ $? -eq 0 ]] && [[ -n "$outdated" ]]; then
+        echo "$outdated" | grep -E "^\s+>" | while read -r line; do
+            local pkg requested resolved latest
+            pkg=$(echo "$line" | awk '{print $2}')
+            requested=$(echo "$line" | awk '{print $3}')
+            resolved=$(echo "$line" | awk '{print $4}')
+            latest=$(echo "$line" | awk '{print $5}')
+
+            if [[ -n "$pkg" && -n "$latest" ]]; then
+                echo -e "  Actualizando: ${CYAN}${pkg}${NC} ${YELLOW}${resolved}${NC} → ${GREEN}${latest}${NC}"
+                dotnet add package "$pkg" --version "$latest" 2>/dev/null
+            fi
+        done
+        echo -e "  ${GREEN}✓ Paquetes actualizados${NC}"
+    else
+        echo -e "  ${YELLOW}⚠ No hay paquetes desactualizados o no se pudo verificar${NC}"
+    fi
+
+    # 4. Restaurar paquetes
+    echo ""
+    echo -e "${BLUE}[4/5]${NC} Restaurando paquetes..."
+    if dotnet restore 2>/dev/null; then
+        echo -e "  ${GREEN}✓ Restauración exitosa${NC}"
+    else
+        echo -e "  ${RED}✗ Error en la restauración${NC}"
+    fi
+
+    # 5. Compilar para verificar
+    echo ""
+    echo -e "${BLUE}[5/5]${NC} Compilando proyecto..."
+    if dotnet build --verbosity quiet 2>/dev/null; then
+        echo -e "  ${GREEN}✓ Compilación exitosa${NC}"
+    else
+        echo -e "  ${RED}✗ Error en la compilación${NC}"
+        echo -e "  ${YELLOW}Intenta: dotnet build (para ver detalles del error)${NC}"
+    fi
+
+    # Resumen final
+    echo ""
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════${NC}"
+    echo -e "${GREEN}  ¡Proyecto actualizado a .NET ${major}.${minor}!${NC}"
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${BLUE}Resumen:${NC}"
+    echo -e "  Versión SDK:    ${CYAN}$(dotnet --version)${NC}"
+    echo -e "  TargetFramework:${CYAN} ${new_tfm}${NC}"
+    echo ""
+
+    # Preguntar si ejecutar tests
+    if [[ -d "Tests" ]] || grep -q "<PackageReference.*xunit\|nunit\|mstest" *.csproj 2>/dev/null; then
+        read -p "¿Ejecutar tests? [s/N] " -n 1 -r
+        echo
+        if [[ $REPLY =~ ^[Ss]$ ]]; then
+            echo ""
+            dotnet test --verbosity normal
+        fi
+    else
+        echo -e "${BLUE}Comandos útiles:${NC}"
+        echo -e "  db    # Compilar y verificar"
+        echo -e "  dt    # Ejecutar tests"
+    fi
+}
+
+# Verificar que estamos en un proyecto
+if ! dotnet --version &>/dev/null; then
+    echo -e "${RED}Error: .NET SDK no encontrado${NC}"
+    exit 1
+fi
+
+# Mostrar menú
+show_menu

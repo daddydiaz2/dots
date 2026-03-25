@@ -1,0 +1,57 @@
+#!/bin/bash
+
+# Verifica que se haya proporcionado una ruta como argumento
+if [ -z "$1" ]; then
+  echo "Error: No se ha seleccionado ningún archivo o directorio."
+  exit 1
+fi
+
+# Ruta del archivo o carpeta seleccionada
+FILE_PATH="$1"
+
+# Verifica que el archivo o carpeta exista
+if [ ! -e "$FILE_PATH" ]; then
+  echo "Error: El archivo o directorio especificado no existe."
+  exit 1
+fi
+
+# Utiliza fzf para seleccionar el formato de compresión
+FORMATO=$(echo -e "zip\ntar.gz\ntar.bz2\ntar.xz\n7z" | fzf --prompt="Formato de compresión > " --height=40% --reverse)
+
+# Verifica que se haya seleccionado un formato
+if [ -z "$FORMATO" ]; then
+  echo "Error: No se ha seleccionado ningún formato."
+  exit 1
+fi
+
+# Define el nombre de salida basado en el archivo original
+BASENAME=$(basename "$FILE_PATH")
+DIRNAME=$(dirname "$FILE_PATH")
+OUTPUT="$DIRNAME/${BASENAME%.*}.$FORMATO"
+
+# Realiza la compresión basada en el formato seleccionado
+case "$FORMATO" in
+zip)
+  zip -r "$OUTPUT" "$FILE_PATH"
+  ;;
+tar.gz)
+  tar -czvf "$OUTPUT" -C "$DIRNAME" "$BASENAME"
+  ;;
+tar.bz2)
+  tar -cjvf "$OUTPUT" -C "$DIRNAME" "$BASENAME"
+  ;;
+tar.xz)
+  tar -cJvf "$OUTPUT" -C "$DIRNAME" "$BASENAME"
+  ;;
+7z)
+  7z a "$OUTPUT" "$FILE_PATH"
+  ;;
+*)
+  echo "Error: Formato desconocido."
+  exit 1
+  ;;
+esac
+
+# Muestra una notificación de éxito
+notify-send "Compresión completada" "Archivo generado: $OUTPUT"
+echo "Compresión completada: $OUTPUT"
