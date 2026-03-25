@@ -1,0 +1,21 @@
+# AI Tools - Herramientas de Inteligencia Artificial
+# Incluye: opencode, claude-code, kimi-cli
+
+# === KIMI-CLI ===
+# Ya instalado con uv
+# Comando: kimi o kimi-cli
+
+# === CLAUDE CODE ===
+# Instalado con npm via fnm
+# Comando: claude
+# Requiere: fnm, Node.js LTS
+
+# === OPENCODE ===
+# Instalado con bun/npm en ~/.opencode/
+# Comando: opencode
+# Requiere: bun o node
+
+# === DEPENDENCIAS ===
+# - uv: Python package manager
+# - fnm: Node version manager  
+# - bun: JavaScript runtime (alternativa a node)

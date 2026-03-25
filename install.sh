@@ -29,6 +29,7 @@ INSTALL_DEV=false
 INSTALL_MULTIMEDIA=false
 INSTALL_EMAIL=false
 INSTALL_VM=false
+INSTALL_AI=false
 
 # ============================================
 # FUNCIONES DE UTILIDAD
@@ -207,6 +208,10 @@ select_components() {
         INSTALL_VM=true
     fi
     
+    if ask "¿Instalar herramientas de IA? (OpenCode, Claude Code, Kimi CLI - LO MÁS IMPORTANTE)"; then
+        INSTALL_AI=true
+    fi
+    
     echo ""
     echo -e "${BOLD}Resumen de instalación:${NC}"
     echo -e "  ${GREEN}✓${NC} Sistema Base"
@@ -214,6 +219,7 @@ select_components() {
     [[ "$INSTALL_MULTIMEDIA" == true ]] && echo -e "  ${GREEN}✓${NC} Multimedia" || echo -e "  ${RED}✗${NC} Multimedia"
     [[ "$INSTALL_EMAIL" == true ]] && echo -e "  ${GREEN}✓${NC} Correo" || echo -e "  ${RED}✗${NC} Correo"
     [[ "$INSTALL_VM" == true ]] && echo -e "  ${GREEN}✓${NC} VMs" || echo -e "  ${RED}✗${NC} VMs"
+    [[ "$INSTALL_AI" == true ]] && echo -e "  ${GREEN}✓${NC} Herramientas IA (OPENCODE, CLAUDE, KIMI)" || echo -e "  ${RED}✗${NC} Herramientas IA"
     
     echo ""
     if ! ask "¿Continuar con la instalación?"; then
@@ -439,6 +445,19 @@ install_optional_groups() {
         fi
         success "Grupo VMs instalado"
     fi
+    
+    # Herramientas de IA (OPENCODE, CLAUDE, KIMI - LO MÁS IMPORTANTE)
+    if [[ "$INSTALL_AI" == true ]]; then
+        info "Instalando grupo: Herramientas de IA (OpenCode, Claude Code, Kimi CLI)..."
+        
+        if [[ -f "$INSTALL_DIR/scripts/install-ai-tools.sh" ]]; then
+            bash "$INSTALL_DIR/scripts/install-ai-tools.sh" "$INSTALL_DIR"
+        else
+            warning "Script de instalación de IA no encontrado"
+        fi
+        
+        success "Grupo Herramientas de IA instalado"
+    fi
 }
 
 # ============================================
@@ -473,6 +492,7 @@ setup_dotfiles() {
         "qt6ct"
         "Kvantum"
         "gtk-3.0"
+        "opencode"
     )
     
     for dir in "${configs[@]}"; do

@@ -7,6 +7,17 @@ config/obs-studio/
 config/onlyoffice/
 config/yay/
 config/transmission/
+config/opencode/antigravity-accounts.json
+config/opencode/.env
+config/opencode/.ruff_cache/
+config/opencode/.tmp/
+config/opencode/package-lock.json
+config/claude/.credentials.json
+config/claude/history.jsonl
+config/claude/projects/
+config/claude/sessions/
+config/claude/cache/
+config/claude/file-history/
 # Ignorar caché y temporales
 *.log
 *.tmp

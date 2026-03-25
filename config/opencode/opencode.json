@@ -1,0 +1,386 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "duckduckgo": {
+      "command": [
+        "npx",
+        "-y",
+        "ddg-mcp-search"
+      ],
+      "type": "local"
+    },
+    "fetch": {
+      "command": [
+        "npx",
+        "-y",
+        "mcp-fetch-server"
+      ],
+      "type": "local"
+    },
+    "filesystem": {
+      "command": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/home/daniel"
+      ],
+      "type": "local"
+    },
+    "gh_grep": {
+      "type": "remote",
+      "url": "https://mcp.grep.app"
+    },
+    "git": {
+      "command": [
+        "npx",
+        "-y",
+        "mcp-git"
+      ],
+      "type": "local"
+    },
+    "memory": {
+      "command": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "type": "local"
+    },
+    "puppeteer": {
+      "command": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-puppeteer"
+      ],
+      "type": "local"
+    },
+    "sequential-thinking": {
+      "command": [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "type": "local"
+    }
+  },
+  "plugin": [
+    "opencode-antigravity-auth@latest"
+  ],
+  "provider": {
+    "charly": {
+      "models": {
+        "glm-flash": {
+          "_launch": true,
+          "name": "glm-flash:latest"
+        },
+        "granite3.3": {
+          "_launch": true,
+          "name": "granite3.3:latest"
+        },
+        "ministral-3:14b": {
+          "_launch": true,
+          "name": "ministral-3:14b"
+        },
+        "qwen3-coder": {
+          "_launch": true,
+          "name": "qwen3-coder:latest"
+        },
+        "phind-codellama": {
+          "_launch": true,
+          "name": "phind-codellama:latest"
+        },
+        "wizardcoder": {
+          "_launch": true,
+          "name": "wizardcoder:33b"
+        },
+        "deepseek-coder": {
+          "_launch": true,
+          "name": "deepseek-coder:33b"
+        },
+        "starcoder2": {
+          "_launch": true,
+          "name": "starcoder2-15b:latest"
+        },
+        "deepseekcoder16k": {
+          "_launch": true,
+          "name": "deepseekcoder16k:latest"
+        },
+        "qwen3-coder-30b-a3b": {
+          "_launch": true,
+          "name": "qwen3-coder-30b-a3b:latest"
+        },
+        "deepseek-coder-v2-16b": {
+          "_launch": true,
+          "name": "deepseek-coder-v2-16b:latest"
+        },
+        "lfm2.5-thinking": {
+          "_launch": true,
+          "name": "lfm2.5-thinking:latest"
+        }
+      },
+      "name": "Charly",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://s3.infrabit.com.ar:11434/v1"
+      }
+    },
+    "google": {
+      "models": {
+        "antigravity-claude-opus-4-6-thinking": {
+          "limit": {
+            "context": 200000,
+            "output": 64000
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Claude Opus 4.6 Thinking (Antigravity)",
+          "variants": {
+            "low": {
+              "thinkingConfig": {
+                "thinkingBudget": 8192
+              }
+            },
+            "max": {
+              "thinkingConfig": {
+                "thinkingBudget": 32768
+              }
+            }
+          }
+        },
+        "antigravity-claude-sonnet-4-6": {
+          "limit": {
+            "context": 200000,
+            "output": 64000
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Claude Sonnet 4.6 (Antigravity)"
+        },
+        "antigravity-gemini-3-flash": {
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3 Flash (Antigravity)",
+          "variants": {
+            "high": {
+              "thinkingLevel": "high"
+            },
+            "low": {
+              "thinkingLevel": "low"
+            },
+            "medium": {
+              "thinkingLevel": "medium"
+            },
+            "minimal": {
+              "thinkingLevel": "minimal"
+            }
+          }
+        },
+        "antigravity-gemini-3-pro": {
+          "limit": {
+            "context": 1048576,
+            "output": 65535
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3 Pro (Antigravity)",
+          "variants": {
+            "high": {
+              "thinkingLevel": "high"
+            },
+            "low": {
+              "thinkingLevel": "low"
+            }
+          }
+        },
+        "antigravity-gemini-3.1-pro": {
+          "limit": {
+            "context": 1048576,
+            "output": 65535
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3.1 Pro (Antigravity)",
+          "variants": {
+            "high": {
+              "thinkingLevel": "high"
+            },
+            "low": {
+              "thinkingLevel": "low"
+            }
+          }
+        },
+        "gemini-2.5-flash": {
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 2.5 Flash (Gemini CLI)"
+        },
+        "gemini-2.5-pro": {
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 2.5 Pro (Gemini CLI)"
+        },
+        "gemini-3-flash-preview": {
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3 Flash Preview (Gemini CLI)"
+        },
+        "gemini-3-pro-preview": {
+          "limit": {
+            "context": 1048576,
+            "output": 65535
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3 Pro Preview (Gemini CLI)"
+        },
+        "gemini-3.1-pro-preview": {
+          "limit": {
+            "context": 1048576,
+            "output": 65535
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3.1 Pro Preview (Gemini CLI)"
+        },
+        "gemini-3.1-pro-preview-customtools": {
+          "limit": {
+            "context": 1048576,
+            "output": 65535
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "name": "Gemini 3.1 Pro Preview Custom Tools (Gemini CLI)"
+        }
+      }
+    },
+    "ollama": {
+      "models": {
+        "glm-4.7-flash": {
+          "_launch": true,
+          "name": "glm-4.7-flash"
+        },
+        "minimax-m2.7:cloud": {
+          "_launch": true,
+          "name": "minimax-m2.7:cloud"
+        },
+        "ministral-3": {
+          "_launch": true,
+          "name": "ministral-3"
+        }
+      },
+      "name": "Ollama",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      }
+    }
+  }
+}
